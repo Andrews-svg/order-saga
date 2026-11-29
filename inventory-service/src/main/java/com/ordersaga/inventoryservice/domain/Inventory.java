@@ -11,18 +11,18 @@ import java.time.OffsetDateTime;
 import java.util.UUID;
 
 @Entity
-@Table(name = "stock")
-public class Stock {
+@Table(name = "inventory")
+public class Inventory {
 
     @Id
     @Column(name = "product_id")
     private UUID productId;
 
-    @Column(name = "total_quantity", nullable = false)
-    private Integer totalQuantity;
+    @Column(name = "available_qty", nullable = false)
+    private Integer availableQty;
 
-    @Column(name = "reserved_quantity", nullable = false)
-    private Integer reservedQuantity;
+    @Column(name = "reserved_qty", nullable = false)
+    private Integer reservedQty;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
@@ -44,10 +44,10 @@ public class Stock {
 
     public UUID getProductId() { return productId; }
     public void setProductId(UUID productId) { this.productId = productId; }
-    public Integer getTotalQuantity() { return totalQuantity; }
-    public void setTotalQuantity(Integer totalQuantity) { this.totalQuantity = totalQuantity; }
-    public Integer getReservedQuantity() { return reservedQuantity; }
-    public void setReservedQuantity(Integer reservedQuantity) { this.reservedQuantity = reservedQuantity; }
+    public Integer getAvailableQty() { return availableQty; }
+    public void setAvailableQty(Integer availableQty) { this.availableQty = availableQty; }
+    public Integer getReservedQty() { return reservedQty; }
+    public void setReservedQty(Integer reservedQty) { this.reservedQty = reservedQty; }
     public OffsetDateTime getCreatedAt() { return createdAt; }
     public OffsetDateTime getUpdatedAt() { return updatedAt; }
 }

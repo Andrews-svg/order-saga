@@ -14,7 +14,6 @@
 
 | # | GAP | Источник | Факт закрытия |
 |---|---|---|---|
-| A1-refactor | Привести `inventory-service` к ТЗ 5.4: `inventory`/`available_qty`/`reserved_qty` вместо `stock`/`total_quantity`/`reserved_quantity`. Flyway V1, entity, repository, service, 34 теста, README | decisions-log 27.11 | код + тесты GREEN + CI |
 | A3.4 | Race idempotency: два параллельных запроса с одним `Idempotency-Key`. `@Transactional(REQUIRES_NEW)` re-read + `CountDownLatch` + `Awaitility` | mutation-report M-A3.3 SURVIVED | тест RED до фикса, GREEN после |
 | A4.4 | Атомарность relay: два PENDING, второе падает на `save` → первое тоже откатывается (PENDING) | mutation-report A4-M3 SURVIVED | тест RED до фикса, GREEN после |
 
@@ -47,4 +46,5 @@
 | M-A5.2 | Мутация `.get()` → KILLED (retest) | 28.11.2026 | mutation-report 28.11 |
 | M-A5.3 | Мутация FAILED-ветки → KILLED (2 RED) | 28.11.2026 | mutation-report 28.11 |
 | GAP-400 | `HttpMessageNotReadableException` → 400 + тест | 28.11.2026 | M-GAP-400 KILLED |
+| A1-refactor | stock/	otal_quantity → inventory/vailable_qty/eserved_qty + атомарный UPDATE | 30.11.2026 | 36 тестов GREEN, CI |
 

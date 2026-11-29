@@ -1,10 +1,10 @@
 package com.ordersaga.inventoryservice.service;
 
-import com.ordersaga.inventoryservice.domain.Stock;
+import com.ordersaga.inventoryservice.domain.Inventory;
 import com.ordersaga.inventoryservice.dto.StockResponse;
 import com.ordersaga.inventoryservice.exception.InsufficientStockException;
 import com.ordersaga.inventoryservice.exception.StockNotFoundException;
-import com.ordersaga.inventoryservice.repository.StockRepository;
+import com.ordersaga.inventoryservice.repository.InventoryRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -22,43 +22,44 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class StockServiceTest {
+class InventoryServiceTest {
 
     @Mock
-    private StockRepository repository;
+    private InventoryRepository repository;
 
     @Mock
     private OutboxService outbox;
 
     @InjectMocks
-    private StockService service;
+    private InventoryService service;
 
-    private Stock stock(UUID productId, int total, int reserved) {
-        Stock s = new Stock();
-        s.setProductId(productId);
-        s.setTotalQuantity(total);
-        s.setReservedQuantity(reserved);
-        return s;
+    private Inventory inventory(UUID productId, int available, int reserved) {
+        Inventory i = new Inventory();
+        i.setProductId(productId);
+        i.setAvailableQty(available);
+        i.setReservedQty(reserved);
+        return i;
     }
 
     @Test
     void reserve_shouldIncreaseReserved_whenAvailableEnough() {
         UUID id = UUID.randomUUID();
-        when(repository.findById(id)).thenReturn(Optional.of(stock(id, 100, 10)));
-        when(repository.save(any(Stock.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(repository.reserve(id, 20)).thenReturn(1);
+        when(repository.findById(id)).thenReturn(Optional.of(inventory(id, 70, 30)));
 
         StockResponse response = service.reserve(id, 20);
 
         assertThat(response.totalQuantity()).isEqualTo(100);
         assertThat(response.reservedQuantity()).isEqualTo(30);
         assertThat(response.availableQuantity()).isEqualTo(70);
-        verify(outbox).record(eq(StockService.EVENT_RESERVED), eq(id), any(StockResponse.class));
+        verify(outbox).record(eq(InventoryService.EVENT_RESERVED), eq(id), any(StockResponse.class));
     }
 
     @Test
     void reserve_shouldThrow_whenInsufficient() {
         UUID id = UUID.randomUUID();
-        when(repository.findById(id)).thenReturn(Optional.of(stock(id, 100, 95)));
+        when(repository.reserve(id, 10)).thenReturn(0);
+        when(repository.findById(id)).thenReturn(Optional.of(inventory(id, 5, 95)));
 
         assertThatThrownBy(() -> service.reserve(id, 10))
                 .isInstanceOf(InsufficientStockException.class)
@@ -69,6 +70,7 @@ class StockServiceTest {
     @Test
     void reserve_shouldThrow_whenStockNotFound() {
         UUID id = UUID.randomUUID();
+        when(repository.reserve(id, 1)).thenReturn(0);
         when(repository.findById(id)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.reserve(id, 1))
@@ -78,20 +80,21 @@ class StockServiceTest {
     @Test
     void release_shouldDecreaseReserved_whenEnoughReserved() {
         UUID id = UUID.randomUUID();
-        when(repository.findById(id)).thenReturn(Optional.of(stock(id, 100, 30)));
-        when(repository.save(any(Stock.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(repository.release(id, 20)).thenReturn(1);
+        when(repository.findById(id)).thenReturn(Optional.of(inventory(id, 90, 10)));
 
         StockResponse response = service.release(id, 20);
 
         assertThat(response.reservedQuantity()).isEqualTo(10);
         assertThat(response.availableQuantity()).isEqualTo(90);
-        verify(outbox).record(eq(StockService.EVENT_RELEASED), eq(id), any(StockResponse.class));
+        verify(outbox).record(eq(InventoryService.EVENT_RELEASED), eq(id), any(StockResponse.class));
     }
 
     @Test
     void release_shouldThrow_whenExceedsReserved() {
         UUID id = UUID.randomUUID();
-        when(repository.findById(id)).thenReturn(Optional.of(stock(id, 100, 5)));
+        when(repository.release(id, 10)).thenReturn(0);
+        when(repository.findById(id)).thenReturn(Optional.of(inventory(id, 95, 5)));
 
         assertThatThrownBy(() -> service.release(id, 10))
                 .isInstanceOf(InsufficientStockException.class)
@@ -111,7 +114,7 @@ class StockServiceTest {
     void setStock_shouldCreateNewStock_whenNotExists() {
         UUID id = UUID.randomUUID();
         when(repository.findById(id)).thenReturn(Optional.empty());
-        when(repository.save(any(Stock.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(repository.save(any(Inventory.class))).thenAnswer(inv -> inv.getArgument(0));
 
         StockResponse response = service.setStock(id, 50);
 

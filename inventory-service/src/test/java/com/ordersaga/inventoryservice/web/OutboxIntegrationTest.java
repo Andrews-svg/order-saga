@@ -2,12 +2,12 @@ package com.ordersaga.inventoryservice.web;
 
 import com.ordersaga.inventoryservice.AbstractIntegrationTest;
 import com.ordersaga.inventoryservice.domain.OutboxEvent;
-import com.ordersaga.inventoryservice.domain.Stock;
+import com.ordersaga.inventoryservice.domain.Inventory;
 import com.ordersaga.inventoryservice.dto.ReleaseRequest;
 import com.ordersaga.inventoryservice.dto.ReserveRequest;
 import com.ordersaga.inventoryservice.repository.IdempotencyKeyRepository;
 import com.ordersaga.inventoryservice.repository.OutboxEventRepository;
-import com.ordersaga.inventoryservice.repository.StockRepository;
+import com.ordersaga.inventoryservice.repository.InventoryRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,7 +26,7 @@ class OutboxIntegrationTest extends AbstractIntegrationTest {
     TestRestTemplate rest;
 
     @Autowired
-    StockRepository stockRepository;
+    InventoryRepository inventoryRepository;
 
     @Autowired
     OutboxEventRepository outboxRepository;
@@ -36,18 +36,18 @@ class OutboxIntegrationTest extends AbstractIntegrationTest {
 
     @BeforeEach
     void cleanUp() {
-        stockRepository.deleteAll();
+        inventoryRepository.deleteAll();
         outboxRepository.deleteAll();
         keyRepository.deleteAll();
     }
 
     private UUID seedStock(int total, int reserved) {
         UUID id = UUID.randomUUID();
-        Stock stock = new Stock();
-        stock.setProductId(id);
-        stock.setTotalQuantity(total);
-        stock.setReservedQuantity(reserved);
-        stockRepository.save(stock);
+        Inventory inventory = new Inventory();
+        inventory.setProductId(id);
+        inventory.setAvailableQty(total - reserved);
+        inventory.setReservedQty(reserved);
+        inventoryRepository.save(inventory);
         return id;
     }
 

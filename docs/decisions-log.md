@@ -63,3 +63,20 @@
 - **README:** M2 «in progress» → «closed (28.11.2026)», 35 тестов, мутации A5.
 
 **Открытые хвосты M2 (в backlog P0, до M3):** A1-refactor (ТЗ 5.4: `inventory`/`available_qty`), A3.4, A4.4.
+
+## A1-refactor — приведение к ТЗ 5.4 (30.11.2026)
+
+**Решение:** код приведён к ТЗ 5.4 — таблица `inventory`, поля `available_qty` + `reserved_qty` (вместо `stock`/`total_quantity`/`reserved_quantity`). Атомарность резерва — conditional UPDATE через `@Modifying @Query`, а не read-modify-write в Java.
+
+| Аспект | Было | Стало | Почему |
+|---|---|---|---|
+| Таблица | `stock` | `inventory` | ТЗ 5.4 — авторское решение |
+| Поля | `total_quantity` + `reserved_quantity` | `available_qty` + `reserved_qty` | Прямая модель: «можно N?» → `available_qty >= N` |
+| Инвариант | `CHECK (reserved <= total)` | `CHECK (available >= 0)` + `CHECK (reserved >= 0)` | Проще, каждое поле само по себе валидно |
+| Резерв | `findById` → проверка в коде → `save` | `UPDATE ... WHERE available_qty >= :qty` (0 строк = отказ) | **Атомарно** — row lock в БД, race закрыта (ТЗ 5.4) |
+| Release | то же | `UPDATE ... WHERE reserved_qty >= :qty` | Атомарно |
+| Flyway | V1 (`stock`) | V1 переписан (`inventory`) | Проект до прода, чистая история. На старых локальных БД: `docker compose down -v` |
+| API-контракт | `totalQuantity`/`reservedQuantity`/`availableQuantity` | то же (DTO не меняли) | Обратная совместимость API |
+| `InsufficientStockException` | `available` из read | `available` из `findById` после 0 rows | Реальное число в сообщении |
+
+**Тесты:** 36 GREEN (10 suites). `StockServiceTest` → `InventoryServiceTest`, mock `InventoryRepository.reserve/release` → `int` (1 = успех, 0 = отказ), `findById` для чтения результата.

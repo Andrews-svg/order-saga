@@ -76,10 +76,10 @@ Backend-ядро обработки заказов интернет-магази
 - CI: GitHub Actions, build + test зелёный
 
 **M2 — inventory-service: closed (28.11.2026).**
-- Flyway V1–V3: `stock`, `idempotency_keys`, `outbox`
+- Flyway V1–V3: `inventory` (available_qty + reserved_qty), `idempotency_keys`, `outbox`
 - REST: `/inventory/stock` (set/get), `/inventory/reserves` (reserve/release) + idempotency (SHA-256 payload hash)
-- Outbox + relay -> Kafka (at-least-once)
-- **35 тестов, 10 suites:** unit + Testcontainers PostgreSQL + Testcontainers Kafka
+- Атомарный conditional UPDATE для reserve/release (ТЗ 5.4)
+- **36 тестов, 10 suites:** unit + Testcontainers PostgreSQL + Testcontainers Kafka
 - Мутации A5: M-A5.1 KILLED (3 RED), M-A5.2 SURVIVED -> тест M-A5.2a -> KILLED (retest), M-A5.3 KILLED (2 RED) — [docs/mutation-report.md](docs/mutation-report.md)
 - Мутации A3/A4: 5 KILLED, 2 SURVIVED -> GAP A3.4 / A4.4 ([backlog P0](docs/backlog.md))
 - CI: GitHub Actions, build + test зелёный

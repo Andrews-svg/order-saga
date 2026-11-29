@@ -1,12 +1,12 @@
 package com.ordersaga.inventoryservice.web;
 
 import com.ordersaga.inventoryservice.AbstractIntegrationTest;
-import com.ordersaga.inventoryservice.domain.Stock;
+import com.ordersaga.inventoryservice.domain.Inventory;
 import com.ordersaga.inventoryservice.dto.ReleaseRequest;
 import com.ordersaga.inventoryservice.dto.ReserveRequest;
 import com.ordersaga.inventoryservice.dto.StockRequest;
 import com.ordersaga.inventoryservice.dto.StockResponse;
-import com.ordersaga.inventoryservice.repository.StockRepository;
+import com.ordersaga.inventoryservice.repository.InventoryRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,7 +26,7 @@ class StockControllerIntegrationTest extends AbstractIntegrationTest {
     TestRestTemplate rest;
 
     @Autowired
-    StockRepository repository;
+    InventoryRepository repository;
 
     @BeforeEach
     void cleanUp() {
@@ -35,11 +35,11 @@ class StockControllerIntegrationTest extends AbstractIntegrationTest {
 
     private UUID seedStock(int total, int reserved) {
         UUID id = UUID.randomUUID();
-        Stock stock = new Stock();
-        stock.setProductId(id);
-        stock.setTotalQuantity(total);
-        stock.setReservedQuantity(reserved);
-        repository.save(stock);
+        Inventory inventory = new Inventory();
+        inventory.setProductId(id);
+        inventory.setAvailableQty(total - reserved);
+        inventory.setReservedQty(reserved);
+        repository.save(inventory);
         return id;
     }
 

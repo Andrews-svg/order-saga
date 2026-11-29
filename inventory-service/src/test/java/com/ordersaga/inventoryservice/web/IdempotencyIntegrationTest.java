@@ -1,12 +1,12 @@
 package com.ordersaga.inventoryservice.web;
 
 import com.ordersaga.inventoryservice.AbstractIntegrationTest;
-import com.ordersaga.inventoryservice.domain.Stock;
+import com.ordersaga.inventoryservice.domain.Inventory;
 import com.ordersaga.inventoryservice.dto.ReleaseRequest;
 import com.ordersaga.inventoryservice.dto.ReserveRequest;
 import com.ordersaga.inventoryservice.dto.StockResponse;
 import com.ordersaga.inventoryservice.repository.IdempotencyKeyRepository;
-import com.ordersaga.inventoryservice.repository.StockRepository;
+import com.ordersaga.inventoryservice.repository.InventoryRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,24 +27,24 @@ class IdempotencyIntegrationTest extends AbstractIntegrationTest {
     TestRestTemplate rest;
 
     @Autowired
-    StockRepository stockRepository;
+    InventoryRepository inventoryRepository;
 
     @Autowired
     IdempotencyKeyRepository keyRepository;
 
     @BeforeEach
     void cleanUp() {
-        stockRepository.deleteAll();
+        inventoryRepository.deleteAll();
         keyRepository.deleteAll();
     }
 
     private UUID seedStock(int total, int reserved) {
         UUID id = UUID.randomUUID();
-        Stock stock = new Stock();
-        stock.setProductId(id);
-        stock.setTotalQuantity(total);
-        stock.setReservedQuantity(reserved);
-        stockRepository.save(stock);
+        Inventory inventory = new Inventory();
+        inventory.setProductId(id);
+        inventory.setAvailableQty(total - reserved);
+        inventory.setReservedQty(reserved);
+        inventoryRepository.save(inventory);
         return id;
     }
 
@@ -71,8 +71,8 @@ class IdempotencyIntegrationTest extends AbstractIntegrationTest {
         assertThat(second.getBody()).isEqualTo(first.getBody());
         assertThat(second.getBody().reservedQuantity()).isEqualTo(30);
 
-        Stock db = stockRepository.findById(id).orElseThrow();
-        assertThat(db.getReservedQuantity()).isEqualTo(30);
+        Inventory db = inventoryRepository.findById(id).orElseThrow();
+        assertThat(db.getReservedQty()).isEqualTo(30);
         assertThat(keyRepository.count()).isEqualTo(1);
     }
 
@@ -88,10 +88,10 @@ class IdempotencyIntegrationTest extends AbstractIntegrationTest {
         assertThat(first.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(second.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
 
-        Stock db1 = stockRepository.findById(id1).orElseThrow();
-        Stock db2 = stockRepository.findById(id2).orElseThrow();
-        assertThat(db1.getReservedQuantity()).isEqualTo(10);
-        assertThat(db2.getReservedQuantity()).isZero();
+        Inventory db1 = inventoryRepository.findById(id1).orElseThrow();
+        Inventory db2 = inventoryRepository.findById(id2).orElseThrow();
+        assertThat(db1.getReservedQty()).isEqualTo(10);
+        assertThat(db2.getReservedQty()).isZero();
     }
 
     @Test
@@ -122,7 +122,7 @@ class IdempotencyIntegrationTest extends AbstractIntegrationTest {
         assertThat(second.getBody()).isEqualTo(first.getBody());
         assertThat(second.getBody().reservedQuantity()).isEqualTo(20);
 
-        Stock db = stockRepository.findById(id).orElseThrow();
-        assertThat(db.getReservedQuantity()).isEqualTo(20);
+        Inventory db = inventoryRepository.findById(id).orElseThrow();
+        assertThat(db.getReservedQty()).isEqualTo(20);
     }
 }

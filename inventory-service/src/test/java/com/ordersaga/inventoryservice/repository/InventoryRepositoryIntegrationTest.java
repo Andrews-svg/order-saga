@@ -1,7 +1,7 @@
 package com.ordersaga.inventoryservice.repository;
 
 import com.ordersaga.inventoryservice.AbstractIntegrationTest;
-import com.ordersaga.inventoryservice.domain.Stock;
+import com.ordersaga.inventoryservice.domain.Inventory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -10,10 +10,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class StockRepositoryIntegrationTest extends AbstractIntegrationTest {
+class InventoryRepositoryIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
-    StockRepository repository;
+    InventoryRepository repository;
 
     @BeforeEach
     void cleanUp() {
@@ -26,19 +26,19 @@ class StockRepositoryIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void saveAndFindStock() {
+    void saveAndFindInventory() {
         UUID productId = UUID.randomUUID();
-        Stock stock = new Stock();
-        stock.setProductId(productId);
-        stock.setTotalQuantity(100);
-        stock.setReservedQuantity(0);
+        Inventory inventory = new Inventory();
+        inventory.setProductId(productId);
+        inventory.setAvailableQty(100);
+        inventory.setReservedQty(0);
 
-        repository.save(stock);
+        repository.save(inventory);
 
-        Stock found = repository.findById(productId).orElseThrow();
+        Inventory found = repository.findById(productId).orElseThrow();
         assertThat(found.getProductId()).isEqualTo(productId);
-        assertThat(found.getTotalQuantity()).isEqualTo(100);
-        assertThat(found.getReservedQuantity()).isZero();
+        assertThat(found.getAvailableQty()).isEqualTo(100);
+        assertThat(found.getReservedQty()).isZero();
         assertThat(found.getCreatedAt()).isNotNull();
         assertThat(found.getUpdatedAt()).isNotNull();
     }

@@ -5,7 +5,7 @@ import com.ordersaga.inventoryservice.dto.ReserveRequest;
 import com.ordersaga.inventoryservice.dto.StockRequest;
 import com.ordersaga.inventoryservice.dto.StockResponse;
 import com.ordersaga.inventoryservice.service.IdempotencyService;
-import com.ordersaga.inventoryservice.service.StockService;
+import com.ordersaga.inventoryservice.service.InventoryService;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -22,10 +22,10 @@ import java.util.UUID;
 @RequestMapping("/inventory")
 public class StockController {
 
-    private final StockService service;
+    private final InventoryService service;
     private final IdempotencyService idempotency;
 
-    public StockController(StockService service, IdempotencyService idempotency) {
+    public StockController(InventoryService service, IdempotencyService idempotency) {
         this.service = service;
         this.idempotency = idempotency;
     }
