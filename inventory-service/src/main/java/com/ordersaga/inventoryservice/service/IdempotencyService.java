@@ -4,11 +4,9 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ordersaga.inventoryservice.domain.IdempotencyKey;
 import com.ordersaga.inventoryservice.exception.IdempotencyConflictException;
-import com.ordersaga.inventoryservice.repository.IdempotencyKeyRepository;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Optional;
@@ -17,26 +15,30 @@ import java.util.function.Supplier;
 @Service
 public class IdempotencyService {
 
-    private final IdempotencyKeyRepository repository;
+    private final IdempotencyTxHelper helper;
     private final ObjectMapper objectMapper;
 
-    public IdempotencyService(IdempotencyKeyRepository repository, ObjectMapper objectMapper) {
-        this.repository = repository;
+    public IdempotencyService(IdempotencyTxHelper helper, ObjectMapper objectMapper) {
+        this.helper = helper;
         this.objectMapper = objectMapper;
     }
 
-    @Transactional
     public <T> T execute(String idempotencyKey, Object payload, Class<T> responseType, Supplier<T> action) {
         String requestHash = hash(payload);
 
-        Optional<IdempotencyKey> existing = repository.findById(idempotencyKey);
+        Optional<IdempotencyKey> existing = helper.readExisting(idempotencyKey);
         if (existing.isPresent()) {
             return resolve(existing.get(), requestHash, responseType);
         }
 
-        T result = action.get();
-        save(idempotencyKey, requestHash, result);
-        return result;
+        try {
+            return helper.doExecute(idempotencyKey, requestHash, action);
+        } catch (DataIntegrityViolationException e) {
+            IdempotencyKey winner = helper.readExisting(idempotencyKey)
+                    .orElseThrow(() -> new IllegalStateException(
+                            "Idempotency key vanished after conflict: " + idempotencyKey, e));
+            return resolve(winner, requestHash, responseType);
+        }
     }
 
     private <T> T resolve(IdempotencyKey existing, String requestHash, Class<T> responseType) {
@@ -47,19 +49,6 @@ public class IdempotencyService {
             return objectMapper.readValue(existing.getResponseBody(), responseType);
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Failed to deserialize stored response", e);
-        }
-    }
-
-    private void save(String key, String requestHash, Object response) {
-        try {
-            IdempotencyKey entity = new IdempotencyKey();
-            entity.setIdempotencyKey(key);
-            entity.setRequestHash(requestHash);
-            entity.setResponseBody(objectMapper.writeValueAsString(response));
-            entity.setResponseStatus(200);
-            repository.save(entity);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Failed to serialize response", e);
         }
     }
 

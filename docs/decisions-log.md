@@ -90,3 +90,5 @@
 **План фикса:** `Persistable<String>` (`isNew()` по `createdAt==null`) → `persist()` → PK conflict → `catch DataIntegrityViolationException` + `@Transactional(REQUIRES_NEW)` re-read + `Awaitility`. Тест — `@Disabled` до фикса, включить после.
 
 **Почему `@Disabled`, а не commit RED:** CI не должен быть красным. GAP зафиксирован в backlog P0 + decisions-log, тест — доказательство, ждёт фикса.
+
+**A3.4 closed (01.12.2026):** реализовано: `IdempotencyKey implements Persistable<String>` (`isNew()` по `createdAt==null`) → `save()` = `persist()` (INSERT, не merge). `IdempotencyService.execute` без `@Transactional` (outer), вызовы `helper.readExisting`/`helper.doExecute` через **отдельный bean** `IdempotencyTxHelper` (Spring proxy, транзакция работает — self-invocation бы не дал). `catch DataIntegrityViolationException` → `readExisting` в новой транзакции → resolve. `Awaitility` не понадобился: второй поток после PK conflict видит запись первого через новую транзакцию. Тест `reserve_sameKeyConcurrent_*` — GREEN, M-A3.4 KILLED.

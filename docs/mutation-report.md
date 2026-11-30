@@ -80,3 +80,11 @@
 | # | Мутация | Файл:строка | Поймали тесты | Статус |
 |---|---|---|---|---|
 | M-GAP-400 | `handleMalformedJson` убран (`@ExceptionHandler(HttpMessageNotReadableException.class)`) | `GlobalExceptionHandler.java:69` | `StockControllerIntegrationTest.reserve_malformedJson_returns400`:129 (500 вместо 400). 7 остальных GREEN | KILLED (1/8) |
+
+## A3.4 — race idempotency (retest)
+
+| # | Мутация | Файл:строка | Поймали тесты | Статус |
+|---|---|---|---|---|
+| M-A3.4 | `IdempotencyKey`: убран `implements Persistable<String>` + сняты `@Override` с `getId()`/`isNew()` | `IdempotencyKey.java:14` | `IdempotencyIntegrationTest.reserve_sameKeyConcurrent_returnsSameResponseAndReservesOnce`:165 (AssertionFailedError — двойной резерв вернулся: `reservedQty=60`). Остальные 4 GREEN | **KILLED** (1/5) |
+
+**Итог A3.4:** race-тест написан (`CountDownLatch` + 2 потока) → RED подтвердил GAP (`reservedQty=60`, оба 2xx). Фикс: `Persistable<String>` (`isNew()` по `createdAt`) → `persist()` вместо `merge()` + `catch DataIntegrityViolationException` + `readExisting` в новой транзакции через `IdempotencyTxHelper`. GREEN после фикса. Мутация → KILLED.

@@ -5,12 +5,13 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import org.springframework.data.domain.Persistable;
 
 import java.time.OffsetDateTime;
 
 @Entity
 @Table(name = "idempotency_keys")
-public class IdempotencyKey {
+public class IdempotencyKey implements Persistable<String> {
 
     @Id
     @Column(name = "idempotency_key", nullable = false, updatable = false)
@@ -42,4 +43,10 @@ public class IdempotencyKey {
     public Integer getResponseStatus() { return responseStatus; }
     public void setResponseStatus(Integer responseStatus) { this.responseStatus = responseStatus; }
     public OffsetDateTime getCreatedAt() { return createdAt; }
+
+    @Override
+    public String getId() { return idempotencyKey; }
+
+    @Override
+    public boolean isNew() { return createdAt == null; }
 }

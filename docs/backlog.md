@@ -14,7 +14,6 @@
 
 | # | GAP | Источник | Факт закрытия |
 |---|---|---|---|
-| A3.4 | **RED подтверждён 01.12:** race → double reserve (`reservedQty=60`, оба 2xx). Причина: `save()` на non-null `@Id` делает `merge()` (UPDATE, не INSERT) → PK conflict не возникает. Фикс: `IdempotencyKey implements Persistable<String>` (`isNew()` по `createdAt==null`) + `catch DataIntegrityViolationException` + `@Transactional(REQUIRES_NEW)` re-read + `Awaitility`. Тест `reserve_sameKeyConcurrent_*` — `@Disabled`, включить после фикса | mutation-report M-A3.3 SURVIVED + факт 01.12 | тест GREEN после снятия `@Disabled`, мутация |
 | A4.4 | Атомарность relay: два PENDING, второе падает на `save` → первое тоже откатывается (PENDING) | mutation-report A4-M3 SURVIVED | тест RED до фикса, GREEN после |
 
 
@@ -46,5 +45,6 @@
 | M-A5.2 | Мутация `.get()` → KILLED (retest) | 28.11.2026 | mutation-report 28.11 |
 | M-A5.3 | Мутация FAILED-ветки → KILLED (2 RED) | 28.11.2026 | mutation-report 28.11 |
 | GAP-400 | `HttpMessageNotReadableException` → 400 + тест | 28.11.2026 | M-GAP-400 KILLED |
-| A1-refactor | stock/	otal_quantity → inventory/vailable_qty/eserved_qty + атомарный UPDATE | 30.11.2026 | 36 тестов GREEN, CI |
+| A1-refactor | `stock`/`total_quantity` → `inventory`/`available_qty`/`reserved_qty` + атомарный UPDATE | 30.11.2026 | 36 тестов GREEN, CI |
+| A3.4 | Race idempotency: `Persistable` + `REQUIRES_NEW` (Awaitility не понадобился) | 01.12.2026 | 36 GREEN, M-A3.4 KILLED |
 
