@@ -8,6 +8,7 @@ import com.ordersaga.inventoryservice.dto.StockResponse;
 import com.ordersaga.inventoryservice.repository.IdempotencyKeyRepository;
 import com.ordersaga.inventoryservice.repository.InventoryRepository;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.client.TestRestTemplate;
@@ -18,6 +19,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
 import java.util.UUID;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -124,5 +132,37 @@ class IdempotencyIntegrationTest extends AbstractIntegrationTest {
 
         Inventory db = inventoryRepository.findById(id).orElseThrow();
         assertThat(db.getReservedQty()).isEqualTo(20);
+    }
+
+    @Test
+    void reserve_sameKeyConcurrent_returnsSameResponseAndReservesOnce() throws Exception {
+        UUID id = seedStock(100, 0);
+        ReserveRequest request = new ReserveRequest(id, 30);
+        String key = UUID.randomUUID().toString();
+
+        int threads = 2;
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        CountDownLatch ready = new CountDownLatch(threads);
+        List<Future<ResponseEntity<StockResponse>>> futures = new ArrayList<>();
+        for (int i = 0; i < threads; i++) {
+            futures.add(pool.submit(() -> {
+                ready.countDown();
+                start.await();
+                return postReserve(key, request);
+            }));
+        }
+        ready.await();
+        start.countDown();
+        List<ResponseEntity<StockResponse>> results = new ArrayList<>();
+        for (Future<ResponseEntity<StockResponse>> f : futures) {
+            results.add(f.get(10, TimeUnit.SECONDS));
+        }
+        pool.shutdown();
+
+        assertThat(results).allMatch(r -> r.getStatusCode().is2xxSuccessful());
+        Inventory db = inventoryRepository.findById(id).orElseThrow();
+        assertThat(db.getReservedQty()).isEqualTo(30);
+        assertThat(keyRepository.count()).isEqualTo(1);
     }
 }

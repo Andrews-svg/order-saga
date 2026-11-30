@@ -14,7 +14,7 @@
 
 | # | GAP | Источник | Факт закрытия |
 |---|---|---|---|
-| A3.4 | Race idempotency: два параллельных запроса с одним `Idempotency-Key`. `@Transactional(REQUIRES_NEW)` re-read + `CountDownLatch` + `Awaitility` | mutation-report M-A3.3 SURVIVED | тест RED до фикса, GREEN после |
+| A3.4 | **RED подтверждён 01.12:** race → double reserve (`reservedQty=60`, оба 2xx). Причина: `save()` на non-null `@Id` делает `merge()` (UPDATE, не INSERT) → PK conflict не возникает. Фикс: `IdempotencyKey implements Persistable<String>` (`isNew()` по `createdAt==null`) + `catch DataIntegrityViolationException` + `@Transactional(REQUIRES_NEW)` re-read + `Awaitility`. Тест `reserve_sameKeyConcurrent_*` — `@Disabled`, включить после фикса | mutation-report M-A3.3 SURVIVED + факт 01.12 | тест GREEN после снятия `@Disabled`, мутация |
 | A4.4 | Атомарность relay: два PENDING, второе падает на `save` → первое тоже откатывается (PENDING) | mutation-report A4-M3 SURVIVED | тест RED до фикса, GREEN после |
 
 

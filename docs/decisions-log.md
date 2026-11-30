@@ -80,3 +80,13 @@
 | `InsufficientStockException` | `available` из read | `available` из `findById` после 0 rows | Реальное число в сообщении |
 
 **Тесты:** 36 GREEN (10 suites). `StockServiceTest` → `InventoryServiceTest`, mock `InventoryRepository.reserve/release` → `int` (1 = успех, 0 = отказ), `findById` для чтения результата.
+
+## A3.4 — race idempotency, GAP подтверждён (01.12.2026)
+
+**Факт:** race-тест `reserve_sameKeyConcurrent_*` (2 потока, `CountDownLatch`) → `reservedQty=60`, оба потока 2xx. Двойной резерв, M-A3.3 SURVIVED подтверждён.
+
+**Причина:** `IdempotencyKey` — `@Id` non-null, `save()` → `merge()` (UPDATE). Второй поток видит запись первого после commit → UPDATE, не INSERT → PK conflict не возникает.
+
+**План фикса:** `Persistable<String>` (`isNew()` по `createdAt==null`) → `persist()` → PK conflict → `catch DataIntegrityViolationException` + `@Transactional(REQUIRES_NEW)` re-read + `Awaitility`. Тест — `@Disabled` до фикса, включить после.
+
+**Почему `@Disabled`, а не commit RED:** CI не должен быть красным. GAP зафиксирован в backlog P0 + decisions-log, тест — доказательство, ждёт фикса.
