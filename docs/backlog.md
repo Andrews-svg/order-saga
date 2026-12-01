@@ -14,7 +14,7 @@
 
 | # | GAP | Источник | Факт закрытия |
 |---|---|---|---|
-| A4.4 | Атомарность relay: два PENDING, второе падает на `save` → первое тоже откатывается (PENDING) | mutation-report A4-M3 SURVIVED | тест RED до фикса, GREEN после |
+| A4.4 | Атомарность relay: per-event `@Transactional` (`OutboxEventTxHelper`), батч без транзакции, сбой одного события не обрывает остальные | mutation-report A4-M3 SURVIVED | Закрыто 01.12.2026: M-A4.4 KILLED, 38 GREEN |
 
 
 ## P1 — до M7
@@ -47,4 +47,5 @@
 | GAP-400 | `HttpMessageNotReadableException` → 400 + тест | 28.11.2026 | M-GAP-400 KILLED |
 | A1-refactor | `stock`/`total_quantity` → `inventory`/`available_qty`/`reserved_qty` + атомарный UPDATE | 30.11.2026 | 36 тестов GREEN, CI |
 | A3.4 | Race idempotency: `Persistable` + `REQUIRES_NEW` (Awaitility не понадобился) | 01.12.2026 | 36 GREEN, M-A3.4 KILLED |
+| A4.4 | Атомарность relay: per-event `OutboxEventTxHelper` (`@Transactional` на markSent/markFailed), батч без транзакции, Kafka вне транзакции | 01.12.2026 | 38 GREEN, M-A4.4 KILLED |
 

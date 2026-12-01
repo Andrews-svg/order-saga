@@ -8,7 +8,6 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
@@ -22,10 +21,14 @@ public class OutboxRelay {
     private static final long SEND_TIMEOUT_SECONDS = 10;
 
     private final OutboxEventRepository repository;
+    private final OutboxEventTxHelper txHelper;
     private final KafkaTemplate<String, String> kafkaTemplate;
 
-    public OutboxRelay(OutboxEventRepository repository, KafkaTemplate<String, String> kafkaTemplate) {
+    public OutboxRelay(OutboxEventRepository repository,
+                       OutboxEventTxHelper txHelper,
+                       KafkaTemplate<String, String> kafkaTemplate) {
         this.repository = repository;
+        this.txHelper = txHelper;
         this.kafkaTemplate = kafkaTemplate;
     }
 
@@ -41,14 +44,21 @@ public class OutboxRelay {
         try {
             kafkaTemplate.send(event.getEventType(), event.getAggregateId().toString(), event.getPayload())
                     .get(SEND_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-            event.setStatus(STATUS_SENT);
-            event.setSentAt(OffsetDateTime.now());
-            repository.save(event);
+            try {
+                txHelper.markSent(event.getId());
+            } catch (Exception ex) {
+                log.warn("Outbox markSent failed, event stays PENDING (at-least-once, consumer dedups): id={}, type={}",
+                        event.getId(), event.getEventType(), ex);
+            }
         } catch (Exception ex) {
             log.warn("Outbox publish failed: id={}, type={}, aggregateId={}",
                     event.getId(), event.getEventType(), event.getAggregateId(), ex);
-            event.setStatus(STATUS_FAILED);
-            repository.save(event);
+            try {
+                txHelper.markFailed(event.getId());
+            } catch (Exception markEx) {
+                log.warn("Outbox markFailed failed, continuing batch: id={}, type={}",
+                        event.getId(), event.getEventType(), markEx);
+            }
         }
     }
 }

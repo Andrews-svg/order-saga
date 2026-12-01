@@ -92,3 +92,17 @@
 **Почему `@Disabled`, а не commit RED:** CI не должен быть красным. GAP зафиксирован в backlog P0 + decisions-log, тест — доказательство, ждёт фикса.
 
 **A3.4 closed (01.12.2026):** реализовано: `IdempotencyKey implements Persistable<String>` (`isNew()` по `createdAt==null`) → `save()` = `persist()` (INSERT, не merge). `IdempotencyService.execute` без `@Transactional` (outer), вызовы `helper.readExisting`/`helper.doExecute` через **отдельный bean** `IdempotencyTxHelper` (Spring proxy, транзакция работает — self-invocation бы не дал). `catch DataIntegrityViolationException` → `readExisting` в новой транзакции → resolve. `Awaitility` не понадобился: второй поток после PK conflict видит запись первого через новую транзакцию. Тест `reserve_sameKeyConcurrent_*` — GREEN, M-A3.4 KILLED.
+
+## A4.4 — per-event атомарность outbox-relay (01.12.2026)
+
+**Контекст:** relay читал PENDING и слал в Kafka. `@Transactional` на батч был снят в `b5dee03` при добавлении Kafka send. GAP: падение сохранения статуса одного события обрывало обработку остальных (исключение из `save(FAILED)` вылетало из `for`).
+
+**Решение (B):**
+- `publishPending` — без `@Transactional`. Kafka send = внешний I/O: в транзакции держал бы коннект/локи до 10s×N, плюс рассинхрон (Kafka приняла — БД откатили).
+- `OutboxEventTxHelper` — новый bean, `@Transactional` на `markSent(Long id)` / `markFailed(Long id)`. Атомарность per-event: SENT+sentAt либо FAILED для одной строки.
+- `publishOne`: send → `markSent`; catch → `markFailed` **в собственном try/catch** — сбой markFailed логируется, батч продолжается.
+- Гарантия — at-least-once, дубли гасит consumer (`IdempotencyKey`).
+
+**Альтернативы:** A — try/catch вокруг `save(FAILED)` без TxHelper (дешевле, но атомарность «на честном слове» каждого save); C — отложить (отвергнуто: GAP дешёвый).
+
+**Факт:** `OutboxRelayRollbackIntegrationTest` RED до фикса → GREEN после; M-A4.4 KILLED; 38 GREEN локально.

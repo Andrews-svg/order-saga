@@ -9,12 +9,12 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -28,13 +28,17 @@ class OutboxRelayUnitTest {
     private OutboxEventRepository repository;
 
     @Mock
+    private OutboxEventTxHelper txHelper;
+
+    @Mock
     private KafkaTemplate<String, String> kafkaTemplate;
 
     @InjectMocks
     private OutboxRelay relay;
 
-    private OutboxEvent pending(String type, UUID aggregateId, String payload) {
+    private OutboxEvent pending(long id, String type, UUID aggregateId, String payload) {
         OutboxEvent e = new OutboxEvent();
+        ReflectionTestUtils.setField(e, "id", id);
         e.setEventType(type);
         e.setAggregateId(aggregateId);
         e.setPayload(payload);
@@ -45,7 +49,7 @@ class OutboxRelayUnitTest {
     @Test
     void publishPending_sendsToKafkaAndMarksSent() {
         UUID aggId = UUID.randomUUID();
-        OutboxEvent event = pending("inventory.reserved", aggId, "{\"x\":1}");
+        OutboxEvent event = pending(1L, "inventory.reserved", aggId, "{\"x\":1}");
         when(repository.findByStatusOrderByCreatedAtAsc(OutboxRelay.STATUS_PENDING))
                 .thenReturn(List.of(event));
         when(kafkaTemplate.send(eq("inventory.reserved"), eq(aggId.toString()), eq("{\"x\":1}")))
@@ -54,15 +58,13 @@ class OutboxRelayUnitTest {
         relay.publishPending();
 
         verify(kafkaTemplate).send(eq("inventory.reserved"), eq(aggId.toString()), eq("{\"x\":1}"));
-        assertThat(event.getStatus()).isEqualTo(OutboxRelay.STATUS_SENT);
-        assertThat(event.getSentAt()).isNotNull();
-        verify(repository).save(event);
+        verify(txHelper).markSent(1L);
     }
 
     @Test
     void publishPending_marksFailedAndContinues_whenSendThrows() {
-        OutboxEvent failing = pending("inventory.reserved", UUID.randomUUID(), "{\"a\":1}");
-        OutboxEvent ok = pending("inventory.released", UUID.randomUUID(), "{\"b\":2}");
+        OutboxEvent failing = pending(1L, "inventory.reserved", UUID.randomUUID(), "{\"a\":1}");
+        OutboxEvent ok = pending(2L, "inventory.released", UUID.randomUUID(), "{\"b\":2}");
         when(repository.findByStatusOrderByCreatedAtAsc(OutboxRelay.STATUS_PENDING))
                 .thenReturn(List.of(failing, ok));
         when(kafkaTemplate.send(eq("inventory.reserved"), anyString(), anyString()))
@@ -72,13 +74,13 @@ class OutboxRelayUnitTest {
 
         relay.publishPending();
 
-        assertThat(failing.getStatus()).isEqualTo(OutboxRelay.STATUS_FAILED);
-        assertThat(ok.getStatus()).isEqualTo(OutboxRelay.STATUS_SENT);
+        verify(txHelper).markFailed(1L);
+        verify(txHelper).markSent(2L);
     }
 
     @Test
     void publishPending_marksFailed_whenSendFutureFails() {
-        OutboxEvent event = pending("inventory.reserved", UUID.randomUUID(), "{\"x\":1}");
+        OutboxEvent event = pending(1L, "inventory.reserved", UUID.randomUUID(), "{\"x\":1}");
         when(repository.findByStatusOrderByCreatedAtAsc(OutboxRelay.STATUS_PENDING))
                 .thenReturn(List.of(event));
         CompletableFuture<SendResult<String, String>> failed = new CompletableFuture<>();
@@ -87,7 +89,7 @@ class OutboxRelayUnitTest {
 
         relay.publishPending();
 
-        assertThat(event.getStatus()).isEqualTo(OutboxRelay.STATUS_FAILED);
+        verify(txHelper).markFailed(1L);
     }
 
     @Test
