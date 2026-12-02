@@ -106,3 +106,23 @@
 **Альтернативы:** A — try/catch вокруг `save(FAILED)` без TxHelper (дешевле, но атомарность «на честном слове» каждого save); C — отложить (отвергнуто: GAP дешёвый).
 
 **Факт:** `OutboxRelayRollbackIntegrationTest` RED до фикса → GREEN после; M-A4.4 KILLED; 38 GREEN локально.
+
+## M3.1 — order-service: инфраструктура, домен, repository (02.12.2026)
+
+**Замысел:** `order-service` — не CRUD-каталог как product, а **оркестратор саги**. Домен пишется под машину состояний (ТЗ 6), а не по образцу соседнего сервиса.
+
+**Структура (ТЗ 5.3, стр. 196–234):**
+- `orders` + `order_items` (`@OneToMany(cascade=ALL, orphanRemoval=true)` — агрегат `Order` грузится целиком).
+- `saga_state` — отдельная сущность: `current_step NOT NULL` (ТЗ 216), `payload JSONB`.
+- `processed_messages` — таблица дедупликации consumer (для M3.6).
+- `outbox` — `UUID id`, `payload JSONB`, `published_at` (не `status`, как в inventory), partial index `WHERE published_at IS NULL`.
+
+**Компромиссы (🟡, осознанно):**
+- CHECK на `orders.status` и `saga_state.status` — в ТЗ не указаны. Добавлены: инварианты саги — часть замысла, дешёвая защита в БД. Дубль с enum в Java (двойной барьер).
+- Доп. индексы `idx_orders_customer_id`, `idx_orders_status` — не в ТЗ, для запросов саги.
+- `@EntityGraph(attributePaths="items")` на override `findById` — канон агрегата DDD: `Order` всегда грузится с items. Отдельный `findByIdWithItems` не подошёл: Spring Data парсит имя как свойство (`PropertyReferenceException`).
+
+**Факт:**
+- `@JdbcTypeCode(SqlTypes.JSON)` на `payload` (SagaState, OutboxEvent) — без этого Hibernate шлёт VARCHAR в jsonb-колонку → `SQLGrammarException` (факт RED).
+- `V1__init.sql` = ТЗ 5.3 + CHECK-инварианты; 5 таблиц, 6 индексов.
+- Тесты: 3/3 GREEN. M3.1 CHECK-мутация → KILLED (1/3 RED, точечно).

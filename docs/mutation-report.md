@@ -89,3 +89,11 @@
 | M-A3.4 | `IdempotencyKey`: убран `implements Persistable<String>` + сняты `@Override` с `getId()`/`isNew()` | `IdempotencyKey.java:14` | `IdempotencyIntegrationTest.reserve_sameKeyConcurrent_returnsSameResponseAndReservesOnce`:165 (AssertionFailedError — двойной резерв вернулся: `reservedQty=60`). Остальные 4 GREEN | **KILLED** (1/5) |
 
 **Итог A3.4:** race-тест написан (`CountDownLatch` + 2 потока) → RED подтвердил GAP (`reservedQty=60`, оба 2xx). Фикс: `Persistable<String>` (`isNew()` по `createdAt`) → `persist()` вместо `merge()` + `catch DataIntegrityViolationException` + `readExisting` в новой транзакции через `IdempotencyTxHelper`. GREEN после фикса. Мутация → KILLED.
+
+## M3.1 — order-service: V1 + домен + repository (02.12.2026)
+
+| # | Мутация | Файл:строка | Поймали тесты | Статус |
+|---|---|---|---|---|
+| M3.1 | `V1__init.sql`: `CHECK (status IN ('CREATED','CONFIRMED','CANCELLED'))` на `orders.status` убран | `V1__init.sql:7` | `OrderRepositoryIntegrationTest.save_rejectsInvalidStatus_byCheckConstraint`:67 (AssertionError — `NOT_A_STATUS` сохранился без исключения). Остальные 2 GREEN — точечность | **KILLED** |
+
+**Итог M3.1:** GREEN 3/3 → мутация CHECK → RED 1/3 (точечно) → откат → GREEN 3/3.

@@ -14,7 +14,6 @@
 
 | # | GAP | Источник | Факт закрытия |
 |---|---|---|---|
-| A4.4 | Атомарность relay: per-event `@Transactional` (`OutboxEventTxHelper`), батч без транзакции, сбой одного события не обрывает остальные | mutation-report A4-M3 SURVIVED | Закрыто 01.12.2026: M-A4.4 KILLED, 38 GREEN |
 
 
 ## P1 — до M7
@@ -26,6 +25,7 @@
 | README fence | Незакрытый fence в разделе Architecture | README |
 | 404 ErrorResponse body | `getById_notFound_returns404` проверяет статус, не тело | mutation-report M1 |
 | @ConditionalOnProperty (B) | Заменить test-profile на `@ConditionalOnProperty(name="outbox.relay.enabled")` | decisions-log 25.11 |
+| outbox-model | Модель `outbox` расходится: order — UUID id + `published_at` + JSONB (ТЗ 5.3), inventory — BIGSERIAL id + `status PENDING/SENT/FAILED` + TEXT. Единый паттерн был бы каноном | decisions-log M3.1 |
 
 ## P2 — post-MVP
 
@@ -48,4 +48,5 @@
 | A1-refactor | `stock`/`total_quantity` → `inventory`/`available_qty`/`reserved_qty` + атомарный UPDATE | 30.11.2026 | 36 тестов GREEN, CI |
 | A3.4 | Race idempotency: `Persistable` + `REQUIRES_NEW` (Awaitility не понадобился) | 01.12.2026 | 36 GREEN, M-A3.4 KILLED |
 | A4.4 | Атомарность relay: per-event `OutboxEventTxHelper` (`@Transactional` на markSent/markFailed), батч без транзакции, Kafka вне транзакции | 01.12.2026 | 38 GREEN, M-A4.4 KILLED |
+| M3.1 | order-service: V1 по ТЗ 5.3 + домен `Order`/`OrderItem`/`SagaState`/`OutboxEvent` + 3 repository + `@EntityGraph` на `findById` | 02.12.2026 | 3/3 GREEN, M3.1 CHECK-мутация KILLED |
 
