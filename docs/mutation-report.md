@@ -97,3 +97,13 @@
 | M3.1 | `V1__init.sql`: `CHECK (status IN ('CREATED','CONFIRMED','CANCELLED'))` на `orders.status` убран | `V1__init.sql:7` | `OrderRepositoryIntegrationTest.save_rejectsInvalidStatus_byCheckConstraint`:67 (AssertionError — `NOT_A_STATUS` сохранился без исключения). Остальные 2 GREEN — точечность | **KILLED** |
 
 **Итог M3.1:** GREEN 3/3 → мутация CHECK → RED 1/3 (точечно) → откат → GREEN 3/3.
+
+## M3.2 — POST /orders: атомарность Order + SagaState (03.12.2026)
+
+| # | Мутация | Файл:строка | Поймали тесты | Статус |
+|---|---|---|---|---|
+| M3.2 (1-й прогон) | `OrderService.createOrder`: `@Transactional` убран | `OrderService.java:31` | **SURVIVED** — 6/6 GREEN. Тесты проверяли happy-path и 400-валидацию, сценария «saga save падает» не было. GAP в тестах, не в коде | SURVIVED → GAP |
+| M3.2-GAP | Тест `OrderServiceTransactionalityIntegrationTest.createOrder_whenSagaSaveFails_rollsBackOrder` добавлен (`@MockitoSpyBean SagaStateRepository.save` → throw; assert `orderRepository.count() == 0`) | — | GREEN с `@Transactional` | GAP закрыт |
+| M3.2 (retest) | `@Transactional` убран повторно | `OrderService.java:31` | `OrderServiceTransactionalityIntegrationTest`:65 (AssertionFailedError — `count() != 0`, order не откатился) | **KILLED** |
+
+**Итог M3.2:** 1-й прогон SURVIVED → вскрыт GAP в тестах → тест атомарности добавлен → retest KILLED. Урок: мутация без теста = GAP, не «плохая мутация».

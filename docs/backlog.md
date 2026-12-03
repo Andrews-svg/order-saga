@@ -49,4 +49,5 @@
 | A3.4 | Race idempotency: `Persistable` + `REQUIRES_NEW` (Awaitility не понадобился) | 01.12.2026 | 36 GREEN, M-A3.4 KILLED |
 | A4.4 | Атомарность relay: per-event `OutboxEventTxHelper` (`@Transactional` на markSent/markFailed), батч без транзакции, Kafka вне транзакции | 01.12.2026 | 38 GREEN, M-A4.4 KILLED |
 | M3.1 | order-service: V1 по ТЗ 5.3 + домен `Order`/`OrderItem`/`SagaState`/`OutboxEvent` + 3 repository + `@EntityGraph` на `findById` | 02.12.2026 | 3/3 GREEN, M3.1 CHECK-мутация KILLED |
+| M3.2 | order-service: POST /orders — одна транзакция `Order(CREATED)` + `SagaState(STARTED, CREATE_ORDER)`; DTO с validation; `totalAmount` из items | 03.12.2026 | 7/7 GREEN, M3.2 @Transactional-мутация KILLED |
 

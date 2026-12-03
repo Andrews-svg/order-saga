@@ -126,3 +126,19 @@
 - `@JdbcTypeCode(SqlTypes.JSON)` на `payload` (SagaState, OutboxEvent) — без этого Hibernate шлёт VARCHAR в jsonb-колонку → `SQLGrammarException` (факт RED).
 - `V1__init.sql` = ТЗ 5.3 + CHECK-инварианты; 5 таблиц, 6 индексов.
 - Тесты: 3/3 GREEN. M3.1 CHECK-мутация → KILLED (1/3 RED, точечно).
+
+## M3.2 — POST /orders: Order + SagaState в одной транзакции (03.12.2026)
+
+**Замысел:** вход в сагу — атомарная запись агрегата `Order(CREATED)` и `SagaState(STARTED, current_step=CREATE_ORDER)` в одной транзакции. Если сага не создалась — заказа нет. Это outbox-паттерн на входе: намерение и агрегат фиксируются вместе (ТЗ 6.2, шаг 1).
+
+**Решения:**
+- `totalAmount` вычисляется из `items` (цена × qty), не берётся от клиента. Деньгам клиента не доверяем.
+- DTO — `record` + Jakarta Validation (`@NotEmpty` items, `@Positive` qty, `@DecimalMin("0.0")` price). `@Valid` на controller → 400 до сервиса.
+- `@Transactional` на `createOrder` (propagation `REQUIRED` — канон для write-операции).
+- Ответ: `201 Created` + `{orderId, status: CREATED}`. `CONFIRMED` — конец саги (M3.5), не сейчас (ТЗ 375).
+- `Idempotency-Key` для POST /orders — **post-MVP** (ТЗ 437, 449), не делаем.
+
+**Факт:**
+- 7/7 GREEN (3 repository + 3 controller + 1 transactionality).
+- M3.2 мутация `@Transactional`: 1-й прогон SURVIVED (GAP в тестах) → тест атомарности добавлен → retest KILLED (RED на count()≠0).
+- 🟡 WIP-коммит от 02.12 (квота 22%) снят: M3.2 фиксируется одним коммитом после мутации, как канон требует.
