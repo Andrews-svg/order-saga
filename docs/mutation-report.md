@@ -107,3 +107,11 @@
 | M3.2 (retest) | `@Transactional` убран повторно | `OrderService.java:31` | `OrderServiceTransactionalityIntegrationTest`:65 (AssertionFailedError — `count() != 0`, order не откатился) | **KILLED** |
 
 **Итог M3.2:** 1-й прогон SURVIVED → вскрыт GAP в тестах → тест атомарности добавлен → retest KILLED. Урок: мутация без теста = GAP, не «плохая мутация».
+
+## M3.3 — sync-шаг «проверка каталога»: компенсация A (03.12.2026)
+
+| # | Мутация | Файл:строка | Поймали тесты | Статус |
+|---|---|---|---|---|
+| M3.3 | `OrderService.createOrder`: `txHelper.markFailed(...)` в catch убран (компенсация A отключена) | `OrderService.java:27` | `OrderCatalogCheckCompensationIntegrationTest.createOrder_whenProductNotFound_returns422_cancelsOrder_failsSaga`:79 (AssertionFailedError — order остался CREATED, не CANCELLED) | **KILLED** (1/1) |
+
+**Итог M3.3:** GREEN 8/8 → мутация markFailed → RED 1/1 (точечно) → откат → GREEN 8/8. KILLED с первого прогона: тест-дизайн верный, GAP не вскрылся.

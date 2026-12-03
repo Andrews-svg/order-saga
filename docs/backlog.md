@@ -50,4 +50,5 @@
 | A4.4 | Атомарность relay: per-event `OutboxEventTxHelper` (`@Transactional` на markSent/markFailed), батч без транзакции, Kafka вне транзакции | 01.12.2026 | 38 GREEN, M-A4.4 KILLED |
 | M3.1 | order-service: V1 по ТЗ 5.3 + домен `Order`/`OrderItem`/`SagaState`/`OutboxEvent` + 3 repository + `@EntityGraph` на `findById` | 02.12.2026 | 3/3 GREEN, M3.1 CHECK-мутация KILLED |
 | M3.2 | order-service: POST /orders — одна транзакция `Order(CREATED)` + `SagaState(STARTED, CREATE_ORDER)`; DTO с validation; `totalAmount` из items | 03.12.2026 | 7/7 GREEN, M3.2 @Transactional-мутация KILLED |
+| M3.3 | order-service: sync шаг «проверка каталога» — `ProductClient` (RestClient) `GET /products/{id}`, `saga: PRODUCT_CHECKED` или `FAILED + orders: CANCELLED` + 422 | 03.12.2026 | 8/8 GREEN, M3.3 markFailed-мутация KILLED |
 

@@ -72,8 +72,8 @@ class OrderControllerIntegrationTest extends AbstractIntegrationTest {
         assertThat(order.getItems()).hasSize(1);
 
         SagaState saga = sagaStateRepository.findByOrderId(orderId).orElseThrow();
-        assertThat(saga.getStatus()).isEqualTo("STARTED");
-        assertThat(saga.getCurrentStep()).isEqualTo("CREATE_ORDER");
+        assertThat(saga.getStatus()).isEqualTo("PRODUCT_CHECKED");
+        assertThat(saga.getCurrentStep()).isEqualTo("CHECK_CATALOG");
     }
 
     @Test

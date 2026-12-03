@@ -142,3 +142,25 @@
 - 7/7 GREEN (3 repository + 3 controller + 1 transactionality).
 - M3.2 мутация `@Transactional`: 1-й прогон SURVIVED (GAP в тестах) → тест атомарности добавлен → retest KILLED (RED на count()≠0).
 - 🟡 WIP-коммит от 02.12 (квота 22%) снят: M3.2 фиксируется одним коммитом после мутации, как канон требует.
+
+## M3.3 — sync-шаг «проверка каталога» (03.12.2026)
+
+**Замысел:** первый шаг саги после `STARTED` — синхронная проверка каталога `GET /products/{id}`. Успех → `saga: PRODUCT_CHECKED`; 404/timeout → `saga: FAILED`, `orders: CANCELLED`, ответ 422 (ТЗ 6.2 шаг 2, 6.3).
+
+**Архитектурное решение (A, 🟢 канон):** транзакции по границам, HTTP — между ними (тот же паттерн, что A4.4).
+- `createOrder` — **без** `@Transactional`. HTTP-вызов в транзакции = антипаттерн (внешний I/O, локи, откат БД не откатит HTTP).
+- `OrderTxHelper` (новый bean, как `OutboxEventTxHelper`/`IdempotencyTxHelper`): `createOrderAndSaga` (TX1), `markProductChecked` (TX2), `markFailed` (TX2′ — saga FAILED + order CANCELLED).
+- `ProductClient` — `RestClient` (Spring 6.1, sync). `onStatus(4xx)` → `ProductNotFoundException` (404 от product-service).
+- `GlobalExceptionHandler` → 422 `{error: product_not_found}` (ТЗ 385: «422 или 404», выбрали 422 — клиент дал валидный запрос, но товара нет).
+- URL: `product-service.url=${PRODUCT_SERVICE_URL:http://localhost:8081}` (конфиг, не хардкод).
+- В `application.properties` для тестов — URL из WireMock (`@DynamicPropertySource`).
+
+**Тесты:**
+- `AbstractIntegrationTest` + WireMock (реальный HTTP, дефолтный stub 200 на `/products/*`) — канон: проверяем десериализацию и 404 по-настоящему.
+- `OrderControllerIntegrationTest`: saga → `PRODUCT_CHECKED`/`CHECK_CATALOG` (было `STARTED`/`CREATE_ORDER`).
+- `OrderCatalogCheckCompensationIntegrationTest`: 404 → 422, order CANCELLED, saga FAILED (компенсация A).
+
+**Факт:**
+- 8/8 GREEN (3 repository + 3 controller + 1 transactionality + 1 compensation).
+- M3.3 мутация `markFailed` → KILLED с первого прогона (RED 1/1, order остался CREATED).
+- 🟡 WireMock `wiremock-standalone:3.9.1` — единственная новая test-зависимость. Альтернатива `MockRestServiceServer` отвергнута: мокает на уровне `RestTemplate`, не проверяет реальный HTTP/404.
