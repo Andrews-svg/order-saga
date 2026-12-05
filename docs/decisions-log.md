@@ -278,3 +278,14 @@
 **Решение:** замена на `org.testcontainers.kafka.ConfluentKafkaContainer` (тот же образ `confluentinc/cp-kafka:7.6.1`). `withImagePullPolicy` не deprecated — оставлен без изменений (CI-conditional pull).
 
 **Факт:** 43/43 GREEN, deprecated warning исчез (проверено `--rerun-tasks -Xlint:deprecation`).
+
+## Kafka dual listener — host + internal (06.12.2026)
+
+**Замысел:** Kafka advertised только `PLAINTEXT://localhost:9092`. Сервисы в Docker (`inventory-service`) не могут достучаться до `localhost:9092` — это их собственный контейнер, не Kafka. В production-режиме `docker compose up` inventory **не коннектился к Kafka**. Баг конфигурации.
+
+**Решение — dual listener (стандарт Docker+host):**
+- Kafka: `KAFKA_LISTENERS: PLAINTEXT://:9092,INTERNAL://:29092,CONTROLLER://:9093`; `KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092,INTERNAL://kafka:29092`; `KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL`; protocol map +INTERNAL.
+- `inventory-service` в compose: `SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092` (env), `depends_on: kafka: service_healthy`.
+- Хост (тесты, локальный запуск) — `localhost:9092` (fallback в `application.properties`); сервисы в Docker — `kafka:29092`.
+
+**Факт:** `docker compose config` OK; стек healthy; `TCP OK to kafka:29092` из контейнера inventory; DNS resolve `kafka` → `172.19.0.5`.
