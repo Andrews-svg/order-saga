@@ -223,3 +223,11 @@
 - `spring.http.client.factory=simple` добавлен в **main** `application.properties` — HTTP/2 EOF-баг проявляется не только в тестах, но и в production на 409. **Канон:** HTTP/1.1 для внутренних sync REST.
 
 **Факт:** 10/10 GREEN; M3.4.4 мутация parse → KILLED (RED 1/2). GAP-order-partial-reserve-ids **закрыт**.
+
+## 404-body — product-service: проверка тела (06.12.2026)
+
+**Замысел:** тест `getById_notFound_returns404` проверял только статус (`String`), тело `ErrorResponse` не верифицировалось — GAP: если `handleNotFound` вернёт неверный `path`/`error`, тест зелёный.
+
+**Решение:** тест принимает `ErrorResponse`, 5 ассертов: `status`, `error`, `path`, `timestamp`, `message`. Мутация `path` → KILLED.
+
+**Факт:** 10/10 GREEN; 404-body мутация KILLED (1/10 RED). Долг закрыт.

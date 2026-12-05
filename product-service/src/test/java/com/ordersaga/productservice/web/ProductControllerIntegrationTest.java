@@ -1,6 +1,7 @@
 package com.ordersaga.productservice.web;
 
 import com.ordersaga.productservice.AbstractIntegrationTest;
+import com.ordersaga.productservice.dto.ErrorResponse;
 import com.ordersaga.productservice.dto.ProductRequest;
 import com.ordersaga.productservice.dto.ProductResponse;
 import com.ordersaga.productservice.repository.ProductRepository;
@@ -68,10 +69,18 @@ class ProductControllerIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void getById_notFound_returns404() {
-        ResponseEntity<String> response =
-                rest.getForEntity("/products/" + UUID.randomUUID(), String.class);
+        UUID id = UUID.randomUUID();
+        ResponseEntity<ErrorResponse> response =
+                rest.getForEntity("/products/" + id, ErrorResponse.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        ErrorResponse body = response.getBody();
+        assertThat(body).isNotNull();
+        assertThat(body.status()).isEqualTo(404);
+        assertThat(body.error()).isEqualTo("Not Found");
+        assertThat(body.path()).isEqualTo("/products/" + id);
+        assertThat(body.timestamp()).isNotNull();
+        assertThat(body.message()).contains(id.toString());
     }
 
     @Test

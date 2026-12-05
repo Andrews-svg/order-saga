@@ -22,8 +22,6 @@
 |---|---|---|
 | @TestPropertySource | 3 Spring context (HikariPool-1/2/3, факт 26.11). Убрать `@TestPropertySource` в `OutboxRelayKafkaIntegrationTest` | errors-log 22.11 |
 | Outbox PENDING assert | `reserve_createsPendingOutboxEvent` ассертит `PENDING` — race-уязвим. → «PENDING или SENT» | mutation-report A5 |
-| README fence | Незакрытый fence в разделе Architecture | README |
-| 404 ErrorResponse body | `getById_notFound_returns404` проверяет статус, не тело | mutation-report M1 |
 | @ConditionalOnProperty (B) | Заменить test-profile на `@ConditionalOnProperty(name="outbox.relay.enabled")` | decisions-log 25.11 |
 | outbox-model | Модель `outbox` расходится: order — UUID id + `published_at` + JSONB (ТЗ 5.3), inventory — BIGSERIAL id + `status PENDING/SENT/FAILED` + TEXT. Единый паттерн был бы каноном | decisions-log M3.1 |
 | GAP-inv-consumer | inventory: нет Kafka-consumer `inventory.release.command` (ТЗ 6.4 шаг 5). Блокер M3.6 | ТЗ 6.4 |
@@ -59,5 +57,7 @@
 | M3.4.3 | order: `InventoryClient` (RestClient → `POST /inventory/reserves`), `markReserved`/`markCompensating` + payload `reserveIds[]`, 409 → `inventory_unavailable` | 05.12.2026 | 9/9 GREEN, M3.4.3 markCompensating-мутация KILLED |
 | M3.4.4 | order: `InventoryClient` парсит 409-тело (`reservedItems[].reserveId`), `PartialReserveException.reserveIds` реальный | 05.12.2026 | 10/10 GREEN, M3.4.4 parse-мутация KILLED |
 | GAP-order-partial-reserve-ids | order: `InventoryClient` парсит 409-тело (`reservedItems[].reserveId`) → реальный `reserveIds` для компенсации частичного резерва | 05.12.2026 | M3.4.4, M3.4.4 parse-мутация KILLED |
+| README fence | ~~Незакрытый fence в разделе Architecture~~ **НЕАКТУАЛЕН 06.12.2026** — fence count = 0, README переписан ранее, блоков кода нет | README |
+| 404 ErrorResponse body | `getById_notFound_returns404`: тип `ErrorResponse` + 5 ассертов (status, error, path, timestamp, message) | 06.12.2026 | mutation 404-body KILLED (10/10 GREEN) |
 | GAP-inv-reserves | inventory: V4 `reserves` (M3.4.1) + plural `POST /inventory/reserves` с `orderId`/`reserveIds[]`/`reservedItems[]` (M3.4.2) | 05.12.2026 | M3.4.1 + M3.4.2, CI #72/#73 |
 

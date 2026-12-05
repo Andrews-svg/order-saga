@@ -147,3 +147,11 @@
 | M3.4.4 | `InventoryClient.parseConflict`: `return new PartialReserveException(orderId, ids)` → `List.of()` (парсинг отключён) | `InventoryClient.java:58` | `OrderReserveCompensationIntegrationTest.createOrder_whenPartialReserve409_parsesReserveIdsIntoPayloadAndResponse`:94 (AssertionError — `reserveIds` пуст вместо 1). Второй тест зелёный — точечность | **KILLED** (1/2) |
 
 **Итог M3.4.4:** GREEN 10/10 → мутация parse → RED 1/2 → откат → GREEN 10/10.
+
+## 404-body — product-service: тело ErrorResponse (06.12.2026)
+
+| # | Мутация | Файл:строка | Поймали тесты | Статус |
+|---|---|---|---|---|
+| 404-body | `GlobalExceptionHandler.handleNotFound`: `request.getRequestURI()` → `"mutated-path"` | `GlobalExceptionHandler.java:24` | `ProductControllerIntegrationTest.getById_notFound_returns404`:81 (AssertionFailedError — `body.path()` ≠ `/products/{id}`). 9 остальных GREEN — точечность | **KILLED** (1/10) |
+
+**Итог 404-body:** GREEN 10/10 → мутация path → RED 1/10 → откат → GREEN 10/10. Долг закрыт: тест проверяет тело (`ErrorResponse` + 5 ассертов), а не только статус.
