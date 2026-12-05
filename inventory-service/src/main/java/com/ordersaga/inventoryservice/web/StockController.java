@@ -1,6 +1,9 @@
 package com.ordersaga.inventoryservice.web;
 
 import com.ordersaga.inventoryservice.dto.ReleaseRequest;
+import com.ordersaga.inventoryservice.dto.ReserveBatchRequest;
+import com.ordersaga.inventoryservice.dto.ReserveBatchResponse;
+import com.ordersaga.inventoryservice.service.ReserveBatchService;
 import com.ordersaga.inventoryservice.dto.ReserveRequest;
 import com.ordersaga.inventoryservice.dto.StockRequest;
 import com.ordersaga.inventoryservice.dto.StockResponse;
@@ -24,10 +27,13 @@ public class StockController {
 
     private final InventoryService service;
     private final IdempotencyService idempotency;
+    private final ReserveBatchService reserveBatchService;
 
-    public StockController(InventoryService service, IdempotencyService idempotency) {
+    public StockController(InventoryService service, IdempotencyService idempotency,
+                                ReserveBatchService reserveBatchService) {
         this.service = service;
         this.idempotency = idempotency;
+        this.reserveBatchService = reserveBatchService;
     }
 
     @PutMapping("/{productId}")
@@ -44,6 +50,11 @@ public class StockController {
         }
         return idempotency.execute(idempotencyKey, request, StockResponse.class,
                 () -> service.reserve(request.productId(), request.quantity()));
+    }
+
+    @PostMapping("/reserves")
+    public ReserveBatchResponse reserveBatch(@Valid @RequestBody ReserveBatchRequest request) {
+        return reserveBatchService.reserveBatch(request);
     }
 
     @PostMapping("/release")

@@ -1,6 +1,7 @@
 package com.ordersaga.inventoryservice.exception;
 
 import com.ordersaga.inventoryservice.dto.ErrorResponse;
+import com.ordersaga.inventoryservice.dto.ReserveBatchConflictResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -37,6 +38,12 @@ public class GlobalExceptionHandler {
                 request.getRequestURI()
         );
         return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
+    }
+
+@ExceptionHandler(PartialReserveException.class)
+    public ResponseEntity<ReserveBatchConflictResponse> handlePartialReserve(PartialReserveException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ReserveBatchConflictResponse(ex.getOrderId(), "inventory_unavailable", ex.getReservedItems()));
     }
 
     @ExceptionHandler(IdempotencyConflictException.class)

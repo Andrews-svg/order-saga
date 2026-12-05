@@ -26,6 +26,9 @@
 | 404 ErrorResponse body | `getById_notFound_returns404` проверяет статус, не тело | mutation-report M1 |
 | @ConditionalOnProperty (B) | Заменить test-profile на `@ConditionalOnProperty(name="outbox.relay.enabled")` | decisions-log 25.11 |
 | outbox-model | Модель `outbox` расходится: order — UUID id + `published_at` + JSONB (ТЗ 5.3), inventory — BIGSERIAL id + `status PENDING/SENT/FAILED` + TEXT. Единый паттерн был бы каноном | decisions-log M3.1 |
+| GAP-inv-reserves | ~~inventory: нет `reserves` table, `orderId`, `reserveId`~~ **ЗАКРЫТ 05.12.2026:** V4 (M3.4.1) + plural `POST /inventory/reserves` (M3.4.2) | ТЗ 5.4 + 6.4 |
+| GAP-inv-consumer | inventory: нет Kafka-consumer `inventory.release.command` (ТЗ 6.4 шаг 5). Блокер M3.6 | ТЗ 6.4 |
+| GAP-order-relay | order: нет outbox-relay (`order.created`, `inventory.release.command` → Kafka). Блокер M3.5/M3.6 | ТЗ 6.4 шаг 4 |
 
 ## P2 — post-MVP
 
@@ -52,4 +55,5 @@
 | M3.2 | order-service: POST /orders — одна транзакция `Order(CREATED)` + `SagaState(STARTED, CREATE_ORDER)`; DTO с validation; `totalAmount` из items | 03.12.2026 | 7/7 GREEN, M3.2 @Transactional-мутация KILLED |
 | M3.3 | order-service: sync шаг «проверка каталога» — `ProductClient` (RestClient) `GET /products/{id}`, `saga: PRODUCT_CHECKED` или `FAILED + orders: CANCELLED` + 422 | 03.12.2026 | 8/8 GREEN, M3.3 markFailed-мутация KILLED |
 | M3.4.1 | inventory: V4 `reserves` (ТЗ 5.4) + `Reserve` entity + `ReserveRepository` (findByOrderId), CHECK status ACTIVE/RELEASED | 05.12.2026 | 2/2 GREEN, CHECK-мутация KILLED |
+| M3.4.2 | inventory: plural `POST /inventory/reserves` (`orderId` + `items[]` → `reserveIds[]`), partial reserve 409 с `reservedItems[]` (ТЗ 398), `ReserveTxHelper` per-item TX, `PartialReserveException` → 409 | 05.12.2026 | 3/3 GREEN, M3.4.2 reserve-save-мутация KILLED |
 

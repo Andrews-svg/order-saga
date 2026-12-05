@@ -180,3 +180,15 @@
 - M3.4.1 мутация CHECK → KILLED (RED 1/2, точечно).
 
 **GAP (backlog P1):** `GAP-inv-reserves` частично закрыт (таблица есть). Остаётся: `orderId`/`reserveId` в существующем `POST /inventory/reserve` и новый plural `POST /inventory/reserves` — подшаг 2 (M3.4.2).
+
+## M3.4.2 — inventory: plural `POST /inventory/reserves` (05.12.2026)
+
+**Замысел:** один вызов на заказ — `orderId` + `items[]` → `reserveIds[]`. Partial reserve (ТЗ 398): при 409 на item N уже зарезервированные остаются `ACTIVE`, ответ 409 с `reservedItems[]` — order-service компенсирует их (payload `reserveIds[]`).
+
+**Решения:**
+- `ReserveTxHelper.reserveOne` — `@Transactional` per-item (каждый reserve = своя TX, атомарности на batch нет — ТЗ 398 явно про частичный резерв).
+- `ReserveBatchService` — цикл по items, `InsufficientStockException` → `PartialReserveException(orderId, reservedItems, cause)`.
+- `GlobalExceptionHandler` + handler → 409 `ReserveBatchConflictResponse` (orderId, reason=`inventory_unavailable`, reservedItems[]).
+- Per-item `/inventory/reserve` оставлен как есть (для обратной совместимости).
+
+**Факт:** 3/3 GREEN; M3.4.2 мутация reserve-save → KILLED (2/3 RED). `GAP-inv-reserves` **закрыт** полностью (V4 + plural endpoint).

@@ -123,3 +123,11 @@
 | M3.4.1 | `V4__reserves.sql`: `CHECK (status IN ('ACTIVE','RELEASED'))` убран | `V4__reserves.sql:7` | `ReserveRepositoryIntegrationTest.save_rejectsInvalidStatus_byCheckConstraint`:54 (AssertionError — `NOT_A_STATUS` сохранился). 1 GREEN — точечность | **KILLED** (1/2) |
 
 **Итог M3.4.1:** GREEN 2/2 → мутация CHECK → RED 1/2 → откат → GREEN 2/2.
+
+## M3.4.2 — inventory: plural `POST /inventory/reserves` (05.12.2026)
+
+| # | Мутация | Файл:строка | Поймали тесты | Статус |
+|---|---|---|---|---|
+| M3.4.2 | `ReserveTxHelper.reserveOne`: `return reserveRepository.save(reserve)` → `return reserve` (без save) | `ReserveTxHelper.java:32` | **2 RED из 3:** `ReserveBatchIntegrationTest.reserveBatch_allItemsAvailable_returns200AndPersistsActiveReserves`:74 (reserves hasSize(2) → 0), `reserveBatch_secondItemInsufficient_returns409WithPartialReserved`:103 (reserves hasSize(1) → 0). `emptyItems_returns400` GREEN — точечность | **KILLED** (2/3) |
+
+**Итог M3.4.2:** GREEN 3/3 → мутация reserve-save → RED 2/3 → откат → GREEN 3/3.
