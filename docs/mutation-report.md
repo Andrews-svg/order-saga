@@ -131,3 +131,11 @@
 | M3.4.2 | `ReserveTxHelper.reserveOne`: `return reserveRepository.save(reserve)` → `return reserve` (без save) | `ReserveTxHelper.java:32` | **2 RED из 3:** `ReserveBatchIntegrationTest.reserveBatch_allItemsAvailable_returns200AndPersistsActiveReserves`:74 (reserves hasSize(2) → 0), `reserveBatch_secondItemInsufficient_returns409WithPartialReserved`:103 (reserves hasSize(1) → 0). `emptyItems_returns400` GREEN — точечность | **KILLED** (2/3) |
 
 **Итог M3.4.2:** GREEN 3/3 → мутация reserve-save → RED 2/3 → откат → GREEN 3/3.
+
+## M3.4.3 — order: InventoryClient, RESERVED/COMPENSATING (05.12.2026)
+
+| # | Мутация | Файл:строка | Поймали тесты | Статус |
+|---|---|---|---|---|
+| M3.4.3 | `OrderService.createOrder`: `txHelper.markCompensating(...)` в catch убран (компенсация B отключена) | `OrderService.java:47` | `OrderReserveCompensationIntegrationTest.createOrder_whenInventoryReturns409_returns409AndSagaCompensating`:71 (AssertionFailedError — saga осталась PRODUCT_CHECKED, не COMPENSATING) | **KILLED** (1/1) |
+
+**Итог M3.4.3:** GREEN 9/9 → мутация markCompensating → RED 1/1 (точечно) → откат → GREEN 9/9. **Два бага тестовой инфраструктуры найдены по ходу (не в коде):** (1) мок `SagaStateRepository.save` из `OrderServiceTransactionalityIntegrationTest` не протекал — реальная причина была в HTTP/2; (2) `RestClient` по умолчанию шёл HTTP/2 → 409 обрывался `EOFException` → 500. Фикс: `spring.http.client.factory=simple`. Полезный урок: 500 в интеграционном тесте ≠ баг кода, читать стек сервера, а не теста.

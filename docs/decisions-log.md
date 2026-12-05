@@ -192,3 +192,23 @@
 - Per-item `/inventory/reserve` оставлен как есть (для обратной совместимости).
 
 **Факт:** 3/3 GREEN; M3.4.2 мутация reserve-save → KILLED (2/3 RED). `GAP-inv-reserves` **закрыт** полностью (V4 + plural endpoint).
+
+## M3.4.3 — order: InventoryClient, RESERVED / COMPENSATING (05.12.2026)
+
+**Замысел:** sync-шаг 3 саги (ТЗ 6.2 шаг 3): после каталога — `POST /inventory/reserves` с `orderId` + `items[]`. Успех → `saga: RESERVED` (payload `reserveIds[]`). 409 → `saga: COMPENSATING` (payload `reserveIds[]`), ответ клиенту 409 `inventory_unavailable` (ТЗ 6.4, 400).
+
+**Решения:**
+- `InventoryClient` — `RestClient`, контракт = plural endpoint inventory (M3.4.2). 4xx (`onStatus`) → `PartialReserveException(orderId, reserveIds)`.
+- `OrderTxHelper.markReserved(sagaId, reserveIds)` и `markCompensating(sagaId, reserveIds)` — per-event TX, payload через `ObjectMapper` (JSONB). `reserveIds[]` в payload — по ТЗ 398.
+- `OrderService`: `createOrder` без `@Transactional` (канон A4.4/M3.3), HTTP между транзакциями: catalog → reserve; 409 → `markCompensating` → rethrow.
+- `GlobalExceptionHandler`: `PartialReserveException` → 409 `inventory_unavailable` (orderId + reserveIds).
+
+**Компромиссы (🟡, осознанно):**
+- `spring.http.client.factory=simple` в `application-test.properties` — JDK `HttpClient` по умолчанию шёл HTTP/2 → 409 обрывался `EOFException` (EOF reached while reading) → 500. Фикс: HTTP/1.1 для внутренних sync-вызовов. **Канон для sync REST между сервисами** — HTTP/1.1; HTTP/2 нужен для внешних high-RPS. **Запись в decisions-log.**
+- `@DirtiesContext(AFTER_CLASS)` на `OrderServiceTransactionalityIntegrationTest` — тест с `@MockitoSpyBean SagaStateRepository.save` мог влиять на соседние тесты. В итоге причина была не в протечке spy (это HTTP/2), но изоляция контекста — правильная гигиена. Оставляем.
+- `InventoryClient.PartialReserveException` при 409 шлёт `reserveIds=List.of()` — тело 409 (`reservedItems[].reserveId`) **не парсится**. Это GAP `GAP-order-partial-reserve-ids`, условие возврата — M3.6 (компенсация частичного резерва). Не блокер M3.4.3: сейчас тест проверяет `COMPENSATING` + `payload contains reserveIds`, а не содержимое. **В backlog P1.**
+
+**Факт:**
+- 9/9 GREEN (M3.2 3 + M3.3 1 + M3.4.1 3 + M3.4.3 1 + M3.4.2 1 + transactionality 1 — по XML 5 suites).
+- M3.4.3 мутация `markCompensating` → KILLED (RED 1/1, saga осталась PRODUCT_CHECKED).
+- Найдено по ходу: HTTP/2 EOF-баг (не код), GAP-order-partial-reserve-ids (записан).

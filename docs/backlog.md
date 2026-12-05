@@ -29,6 +29,7 @@
 | GAP-inv-reserves | ~~inventory: нет `reserves` table, `orderId`, `reserveId`~~ **ЗАКРЫТ 05.12.2026:** V4 (M3.4.1) + plural `POST /inventory/reserves` (M3.4.2) | ТЗ 5.4 + 6.4 |
 | GAP-inv-consumer | inventory: нет Kafka-consumer `inventory.release.command` (ТЗ 6.4 шаг 5). Блокер M3.6 | ТЗ 6.4 |
 | GAP-order-relay | order: нет outbox-relay (`order.created`, `inventory.release.command` → Kafka). Блокер M3.5/M3.6 | ТЗ 6.4 шаг 4 |
+| GAP-order-partial-reserve-ids | order: `InventoryClient` при 409 шлёт `reserveIds=List.of()` — тело 409 (`reservedItems[].reserveId`) не парсится. Для компенсации частичного резерва (ТЗ 398) `reserveIds` должен быть реальным | decisions-log M3.4.3 |
 
 ## P2 — post-MVP
 
@@ -56,4 +57,5 @@
 | M3.3 | order-service: sync шаг «проверка каталога» — `ProductClient` (RestClient) `GET /products/{id}`, `saga: PRODUCT_CHECKED` или `FAILED + orders: CANCELLED` + 422 | 03.12.2026 | 8/8 GREEN, M3.3 markFailed-мутация KILLED |
 | M3.4.1 | inventory: V4 `reserves` (ТЗ 5.4) + `Reserve` entity + `ReserveRepository` (findByOrderId), CHECK status ACTIVE/RELEASED | 05.12.2026 | 2/2 GREEN, CHECK-мутация KILLED |
 | M3.4.2 | inventory: plural `POST /inventory/reserves` (`orderId` + `items[]` → `reserveIds[]`), partial reserve 409 с `reservedItems[]` (ТЗ 398), `ReserveTxHelper` per-item TX, `PartialReserveException` → 409 | 05.12.2026 | 3/3 GREEN, M3.4.2 reserve-save-мутация KILLED |
+| M3.4.3 | order: `InventoryClient` (RestClient → `POST /inventory/reserves`), `markReserved`/`markCompensating` + payload `reserveIds[]`, 409 → `inventory_unavailable` | 05.12.2026 | 9/9 GREEN, M3.4.3 markCompensating-мутация KILLED |
 

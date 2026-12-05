@@ -43,14 +43,6 @@ class OrderCatalogCheckCompensationIntegrationTest extends AbstractIntegrationTe
         orderRepository.deleteAll();
     }
 
-    @AfterEach
-    void resetWireMock() {
-        PRODUCT_SERVICE.resetAll();
-        PRODUCT_SERVICE.stubFor(get(urlPathMatching("/products/.*"))
-                .willReturn(aResponse().withStatus(200)
-                        .withHeader("Content-Type", "application/json")
-                        .withBody("{\"id\":\"00000000-0000-0000-0000-000000000000\",\"name\":\"any\",\"price\":10.00}")));
-    }
 
     @Test
     void createOrder_whenProductNotFound_returns422_cancelsOrder_failsSaga() {
