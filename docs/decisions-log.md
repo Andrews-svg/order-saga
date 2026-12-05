@@ -212,3 +212,14 @@
 - 9/9 GREEN (M3.2 3 + M3.3 1 + M3.4.1 3 + M3.4.3 1 + M3.4.2 1 + transactionality 1 — по XML 5 suites).
 - M3.4.3 мутация `markCompensating` → KILLED (RED 1/1, saga осталась PRODUCT_CHECKED).
 - Найдено по ходу: HTTP/2 EOF-баг (не код), GAP-order-partial-reserve-ids (записан).
+
+## M3.4.4 — order: парсинг 409-тела (05.12.2026)
+
+**Замысел:** при 409 от `POST /inventory/reserves` тело содержит `reservedItems[].reserveId` — реальные уже зарезервированные позиции (ТЗ 398). Для компенсации частичного резерва (M3.6) эти id нужны в `saga_state.payload.reserveIds[]`. До M3.4.4 `InventoryClient` слал `List.of()` — GAP.
+
+**Решения:**
+- `InventoryClient.onStatus(409)` → `parseConflict(orderId, body)`: `objectMapper.readValue` в `ConflictBody(reservedItems[])`, извлечение `reserveId`, `PartialReserveException(orderId, ids)`.
+- Пустое тело или ошибка парсинга → `List.of()` (не падаем, компенсация с пустым списком, лог warning).
+- `spring.http.client.factory=simple` добавлен в **main** `application.properties` — HTTP/2 EOF-баг проявляется не только в тестах, но и в production на 409. **Канон:** HTTP/1.1 для внутренних sync REST.
+
+**Факт:** 10/10 GREEN; M3.4.4 мутация parse → KILLED (RED 1/2). GAP-order-partial-reserve-ids **закрыт**.

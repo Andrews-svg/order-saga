@@ -1,21 +1,31 @@
 package com.ordersaga.orderservice.client;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
 
 @Component
 public class InventoryClient {
 
+    private static final Logger log = LoggerFactory.getLogger(InventoryClient.class);
+
     private final RestClient restClient;
+    private final ObjectMapper objectMapper;
 
     public InventoryClient(RestClient.Builder builder,
+                           ObjectMapper objectMapper,
                            @Value("${inventory-service.url}") String baseUrl) {
         this.restClient = builder.baseUrl(baseUrl).build();
+        this.objectMapper = objectMapper;
     }
 
     public ReserveResult reserve(UUID orderId, List<Item> items) {
@@ -23,6 +33,9 @@ public class InventoryClient {
                 .uri("/inventory/reserves")
                 .body(new ReserveBatchRequest(orderId, items))
                 .retrieve()
+                .onStatus(status -> status.value() == 409, (req, res) -> {
+                    throw parseConflict(orderId, res.getBody());
+                })
                 .onStatus(HttpStatusCode::is4xxClientError, (req, res) -> {
                     throw new PartialReserveException(orderId, List.of());
                 })
@@ -30,11 +43,36 @@ public class InventoryClient {
         return new ReserveResult(response.orderId(), response.reserveIds());
     }
 
+    private PartialReserveException parseConflict(UUID orderId, java.io.InputStream body) {
+        try {
+            byte[] bytes = body.readAllBytes();
+            if (bytes.length == 0) {
+                return new PartialReserveException(orderId, List.of());
+            }
+            ConflictBody conflict = objectMapper.readValue(bytes, ConflictBody.class);
+            List<UUID> ids = conflict.reservedItems() == null
+                    ? List.of()
+                    : conflict.reservedItems().stream()
+                        .map(ConflictBody.ReservedItem::reserveId)
+                        .toList();
+            return new PartialReserveException(orderId, ids);
+        } catch (IOException ex) {
+            log.warn("cannot parse 409 conflict body for order {}, using empty reserveIds", orderId, ex);
+            return new PartialReserveException(orderId, List.of());
+        }
+    }
+
     public record Item(UUID productId, int qty) {}
 
     private record ReserveBatchRequest(UUID orderId, List<Item> items) {}
 
     private record ReserveBatchResponse(UUID orderId, List<UUID> reserveIds) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record ConflictBody(List<ReservedItem> reservedItems) {
+        @JsonIgnoreProperties(ignoreUnknown = true)
+        record ReservedItem(UUID reserveId, UUID productId, int qty) {}
+    }
 
     public record ReserveResult(UUID orderId, List<UUID> reserveIds) {}
 

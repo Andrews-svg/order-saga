@@ -5,7 +5,6 @@ import com.ordersaga.orderservice.domain.Order;
 import com.ordersaga.orderservice.domain.SagaState;
 import com.ordersaga.orderservice.repository.OrderRepository;
 import com.ordersaga.orderservice.repository.SagaStateRepository;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,14 +41,7 @@ class OrderReserveCompensationIntegrationTest extends AbstractIntegrationTest {
         orderRepository.deleteAll();
     }
 
-
-    @Test
-    void createOrder_whenInventoryReturns409_returns409AndSagaCompensating() {
-        INVENTORY_SERVICE.stubFor(post(urlPathMatching("/inventory/reserves"))
-                .willReturn(aResponse().withStatus(409)
-                        .withHeader("Content-Type", "application/json")
-                        .withBody("{\"orderId\":\"00000000-0000-0000-0000-000000000000\",\"reason\":\"inventory_unavailable\",\"reservedItems\":[]}")));
-
+    private ResponseEntity<Map> postOrder() {
         Map<String, Object> body = Map.of(
                 "customerId", UUID.randomUUID().toString(),
                 "items", List.of(Map.of(
@@ -60,8 +52,17 @@ class OrderReserveCompensationIntegrationTest extends AbstractIntegrationTest {
         );
         HttpHeaders h = new HttpHeaders();
         h.setContentType(MediaType.APPLICATION_JSON);
+        return rest.postForEntity("/orders", new HttpEntity<>(body, h), Map.class);
+    }
 
-        ResponseEntity<Map> resp = rest.postForEntity("/orders", new HttpEntity<>(body, h), Map.class);
+    @Test
+    void createOrder_whenInventoryReturns409_returns409AndSagaCompensating() {
+        INVENTORY_SERVICE.stubFor(post(urlPathMatching("/inventory/reserves"))
+                .willReturn(aResponse().withStatus(409)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("{\"orderId\":\"00000000-0000-0000-0000-000000000000\",\"reason\":\"inventory_unavailable\",\"reservedItems\":[]}")));
+
+        ResponseEntity<Map> resp = postOrder();
 
         assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(resp.getBody().get("error")).isEqualTo("inventory_unavailable");
@@ -74,5 +75,28 @@ class OrderReserveCompensationIntegrationTest extends AbstractIntegrationTest {
 
         Order order = orderRepository.findById(orderId).orElseThrow();
         assertThat(order.getStatus()).isEqualTo("CREATED");
+    }
+
+    @Test
+    void createOrder_whenPartialReserve409_parsesReserveIdsIntoPayloadAndResponse() {
+        UUID partialReserveId = UUID.randomUUID();
+        UUID partialProductId = UUID.randomUUID();
+        INVENTORY_SERVICE.stubFor(post(urlPathMatching("/inventory/reserves"))
+                .willReturn(aResponse().withStatus(409)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("{\"orderId\":\"00000000-0000-0000-0000-000000000000\",\"reason\":\"inventory_unavailable\",\"reservedItems\":[{\"reserveId\":\"" + partialReserveId + "\",\"productId\":\"" + partialProductId + "\",\"qty\":2}]}")));
+
+        ResponseEntity<Map> resp = postOrder();
+
+        assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(resp.getBody().get("error")).isEqualTo("inventory_unavailable");
+        List<?> returnedIds = (List<?>) resp.getBody().get("reserveIds");
+        assertThat(returnedIds).hasSize(1);
+        assertThat(returnedIds.get(0)).isEqualTo(partialReserveId.toString());
+
+        UUID orderId = UUID.fromString(resp.getBody().get("orderId").toString());
+        SagaState saga = sagaStateRepository.findByOrderId(orderId).orElseThrow();
+        assertThat(saga.getStatus()).isEqualTo("COMPENSATING");
+        assertThat(saga.getPayload()).contains(partialReserveId.toString());
     }
 }

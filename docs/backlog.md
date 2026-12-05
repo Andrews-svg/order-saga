@@ -26,10 +26,8 @@
 | 404 ErrorResponse body | `getById_notFound_returns404` проверяет статус, не тело | mutation-report M1 |
 | @ConditionalOnProperty (B) | Заменить test-profile на `@ConditionalOnProperty(name="outbox.relay.enabled")` | decisions-log 25.11 |
 | outbox-model | Модель `outbox` расходится: order — UUID id + `published_at` + JSONB (ТЗ 5.3), inventory — BIGSERIAL id + `status PENDING/SENT/FAILED` + TEXT. Единый паттерн был бы каноном | decisions-log M3.1 |
-| GAP-inv-reserves | ~~inventory: нет `reserves` table, `orderId`, `reserveId`~~ **ЗАКРЫТ 05.12.2026:** V4 (M3.4.1) + plural `POST /inventory/reserves` (M3.4.2) | ТЗ 5.4 + 6.4 |
 | GAP-inv-consumer | inventory: нет Kafka-consumer `inventory.release.command` (ТЗ 6.4 шаг 5). Блокер M3.6 | ТЗ 6.4 |
 | GAP-order-relay | order: нет outbox-relay (`order.created`, `inventory.release.command` → Kafka). Блокер M3.5/M3.6 | ТЗ 6.4 шаг 4 |
-| GAP-order-partial-reserve-ids | order: `InventoryClient` при 409 шлёт `reserveIds=List.of()` — тело 409 (`reservedItems[].reserveId`) не парсится. Для компенсации частичного резерва (ТЗ 398) `reserveIds` должен быть реальным | decisions-log M3.4.3 |
 
 ## P2 — post-MVP
 
@@ -37,6 +35,7 @@
 |---|---|---|
 | inventory 18.11 | Падение `inventory-service` 18.11 — причина не установлена | ПАМЯТКА v6 |
 | Kafka dual listener | `localhost:9092` + `kafka:9092` для Docker-хоста | ПАМЯТКА v6 |
+| deprecated API | `AbstractKafkaIntegrationTest` (inventory) использует deprecated API — warning в каждом прогоне. Разобрать, заменить на актуальное | прогон 05.12.2026 |
 
 ## Закрыто
 
@@ -58,4 +57,7 @@
 | M3.4.1 | inventory: V4 `reserves` (ТЗ 5.4) + `Reserve` entity + `ReserveRepository` (findByOrderId), CHECK status ACTIVE/RELEASED | 05.12.2026 | 2/2 GREEN, CHECK-мутация KILLED |
 | M3.4.2 | inventory: plural `POST /inventory/reserves` (`orderId` + `items[]` → `reserveIds[]`), partial reserve 409 с `reservedItems[]` (ТЗ 398), `ReserveTxHelper` per-item TX, `PartialReserveException` → 409 | 05.12.2026 | 3/3 GREEN, M3.4.2 reserve-save-мутация KILLED |
 | M3.4.3 | order: `InventoryClient` (RestClient → `POST /inventory/reserves`), `markReserved`/`markCompensating` + payload `reserveIds[]`, 409 → `inventory_unavailable` | 05.12.2026 | 9/9 GREEN, M3.4.3 markCompensating-мутация KILLED |
+| M3.4.4 | order: `InventoryClient` парсит 409-тело (`reservedItems[].reserveId`), `PartialReserveException.reserveIds` реальный | 05.12.2026 | 10/10 GREEN, M3.4.4 parse-мутация KILLED |
+| GAP-order-partial-reserve-ids | order: `InventoryClient` парсит 409-тело (`reservedItems[].reserveId`) → реальный `reserveIds` для компенсации частичного резерва | 05.12.2026 | M3.4.4, M3.4.4 parse-мутация KILLED |
+| GAP-inv-reserves | inventory: V4 `reserves` (M3.4.1) + plural `POST /inventory/reserves` с `orderId`/`reserveIds[]`/`reservedItems[]` (M3.4.2) | 05.12.2026 | M3.4.1 + M3.4.2, CI #72/#73 |
 

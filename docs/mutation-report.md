@@ -139,3 +139,11 @@
 | M3.4.3 | `OrderService.createOrder`: `txHelper.markCompensating(...)` в catch убран (компенсация B отключена) | `OrderService.java:47` | `OrderReserveCompensationIntegrationTest.createOrder_whenInventoryReturns409_returns409AndSagaCompensating`:71 (AssertionFailedError — saga осталась PRODUCT_CHECKED, не COMPENSATING) | **KILLED** (1/1) |
 
 **Итог M3.4.3:** GREEN 9/9 → мутация markCompensating → RED 1/1 (точечно) → откат → GREEN 9/9. **Два бага тестовой инфраструктуры найдены по ходу (не в коде):** (1) мок `SagaStateRepository.save` из `OrderServiceTransactionalityIntegrationTest` не протекал — реальная причина была в HTTP/2; (2) `RestClient` по умолчанию шёл HTTP/2 → 409 обрывался `EOFException` → 500. Фикс: `spring.http.client.factory=simple`. Полезный урок: 500 в интеграционном тесте ≠ баг кода, читать стек сервера, а не теста.
+
+## M3.4.4 — order: парсинг 409-тела `reservedItems[].reserveId` (05.12.2026)
+
+| # | Мутация | Файл:строка | Поймали тесты | Статус |
+|---|---|---|---|---|
+| M3.4.4 | `InventoryClient.parseConflict`: `return new PartialReserveException(orderId, ids)` → `List.of()` (парсинг отключён) | `InventoryClient.java:58` | `OrderReserveCompensationIntegrationTest.createOrder_whenPartialReserve409_parsesReserveIdsIntoPayloadAndResponse`:94 (AssertionError — `reserveIds` пуст вместо 1). Второй тест зелёный — точечность | **KILLED** (1/2) |
+
+**Итог M3.4.4:** GREEN 10/10 → мутация parse → RED 1/2 → откат → GREEN 10/10.
