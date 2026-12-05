@@ -5,7 +5,6 @@ import com.ordersaga.inventoryservice.repository.OutboxEventRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -32,7 +31,6 @@ public class OutboxRelay {
         this.kafkaTemplate = kafkaTemplate;
     }
 
-    @Scheduled(initialDelayString = "${outbox.relay.initial-delay-ms:0}", fixedDelayString = "${outbox.relay.delay-ms:5000}")
     public void publishPending() {
         List<OutboxEvent> pending = repository.findByStatusOrderByCreatedAtAsc(STATUS_PENDING);
         for (OutboxEvent event : pending) {

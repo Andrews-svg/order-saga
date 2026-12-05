@@ -20,7 +20,6 @@
 
 | # | GAP | Источник |
 |---|---|---|
-| @ConditionalOnProperty (B) | Заменить test-profile на `@ConditionalOnProperty(name="outbox.relay.enabled")` | decisions-log 25.11 |
 | outbox-model | Модель `outbox` расходится: order — UUID id + `published_at` + JSONB (ТЗ 5.3), inventory — BIGSERIAL id + `status PENDING/SENT/FAILED` + TEXT. Единый паттерн был бы каноном | decisions-log M3.1 |
 | GAP-inv-consumer | inventory: нет Kafka-consumer `inventory.release.command` (ТЗ 6.4 шаг 5). Блокер M3.6 | ТЗ 6.4 |
 | GAP-order-relay | order: нет outbox-relay (`order.created`, `inventory.release.command` → Kafka). Блокер M3.5/M3.6 | ТЗ 6.4 шаг 4 |
@@ -59,5 +58,6 @@
 | README fence | ~~Незакрытый fence в разделе Architecture~~ **НЕАКТУАЛЕН 06.12.2026** — fence count = 0, README переписан ранее, блоков кода нет | README |
 | 404 ErrorResponse body | `getById_notFound_returns404`: тип `ErrorResponse` + 5 ассертов (status, error, path, timestamp, message) | 06.12.2026 | mutation 404-body KILLED (10/10 GREEN) |
 | Outbox PENDING assert | `OutboxIntegrationTest`: `PENDING или SENT` + инвариант `sentAt != null ⇔ SENT` (tolerant к включённому relay, детерминизм на текущих настройках сохранён) | 06.12.2026 | test-hygiene, 43/43 GREEN, без мутации (не coverage) |
+| @ConditionalOnProperty (B) | `OutboxRelay` разделён: логика без `@Scheduled` (тесты инжектят вручную), расписание в `OutboxRelayScheduler` с `@ConditionalOnProperty(name="outbox.relay.enabled", matchIfMissing=true)`. Тесты: `enabled=false` (вместо initial-delay=3600000) | 06.12.2026 | 43/43 GREEN; test-hygiene, без мутации (не coverage) |
 | GAP-inv-reserves | inventory: V4 `reserves` (M3.4.1) + plural `POST /inventory/reserves` с `orderId`/`reserveIds[]`/`reservedItems[]` (M3.4.2) | 05.12.2026 | M3.4.1 + M3.4.2, CI #72/#73 |
 

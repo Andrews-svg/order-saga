@@ -255,3 +255,18 @@
 - Долг переформулирован в P2: «Spring context count» — уменьшить count требует разбора cache key; эффект — скорость прогона, не корректность.
 
 **Факт:** 43/43 GREEN после удаления. Урок: гипотеза ≠ факт. Проверяй, не упорствуй.
+
+## @ConditionalOnProperty (B) — разделение логики и расписания relay (06.12.2026)
+
+**Замысел:** в тестах `@Scheduled` relay отключался хаком `outbox.relay.initial-delay-ms=3600000` (таймер на час). Хрупко: (1) если кто-то поставит `initial-delay=0` для нового теста — relay побежит, `PENDING`-ассерт сломается; (2) конфиг-«магия» вместо явного выключателя. Решение из backlog 25.11: `@ConditionalOnProperty`.
+
+**Ловушка (разведка 06.12):** 3 integration-теста `@Autowired OutboxRelay` и вызывают `publishPending()` вручную. Наивное `@ConditionalOnProperty` на весь `OutboxRelay` отключит bean → тесты упадут с `NoSuchBeanDefinitionException`.
+
+**Решение — разделение ответственностей:**
+- `OutboxRelay` — **логика** (`publishPending`), без `@Scheduled`, всегда создаётся. Тесты инжектят вручную.
+- `OutboxRelayScheduler` — тонкая обёртка, только `@Scheduled` + вызов `outboxRelay.publishPending()`. `@ConditionalOnProperty(name="outbox.relay.enabled", havingValue="true", matchIfMissing=true)` — production не задаёт → `matchIfMissing` → scheduler работает. Тесты: `enabled=false` → scheduler не создаётся, логика доступна.
+- `application-test.properties`: `outbox.relay.enabled=false`, таймер-хак (`initial-delay`) убран.
+
+**Канон:** scheduler — отдельная ответственность (SRP). Логика тестируется напрямую, расписание — конфигом. Хак с таймером = «отключить будильник, поставив его на час вперёд» — работает, но неверно по смыслу.
+
+**Факт:** 43/43 GREEN. test-hygiene, без мутации (не coverage).
