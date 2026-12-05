@@ -270,3 +270,11 @@
 **Канон:** scheduler — отдельная ответственность (SRP). Логика тестируется напрямую, расписание — конфигом. Хак с таймером = «отключить будильник, поставив его на час вперёд» — работает, но неверно по смыслу.
 
 **Факт:** 43/43 GREEN. test-hygiene, без мутации (не coverage).
+
+## deprecated API — ConfluentKafkaContainer (06.12.2026)
+
+**Замысел:** `AbstractKafkaIntegrationTest` использовал `org.testcontainers.containers.KafkaContainer` — deprecated в Testcontainers 1.21. Warning в каждом прогоне.
+
+**Решение:** замена на `org.testcontainers.kafka.ConfluentKafkaContainer` (тот же образ `confluentinc/cp-kafka:7.6.1`). `withImagePullPolicy` не deprecated — оставлен без изменений (CI-conditional pull).
+
+**Факт:** 43/43 GREEN, deprecated warning исчез (проверено `--rerun-tasks -Xlint:deprecation`).

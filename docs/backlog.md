@@ -30,7 +30,6 @@
 |---|---|---|
 | inventory 18.11 | Падение `inventory-service` 18.11 — причина не установлена | ПАМЯТКА v6 |
 | Kafka dual listener | `localhost:9092` + `kafka:9092` для Docker-хоста | ПАМЯТКА v6 |
-| deprecated API | `AbstractKafkaIntegrationTest` (inventory) использует deprecated API — warning в каждом прогоне. Разобрать, заменить на актуальное | прогон 05.12.2026 |
 | Spring context count | 4 HikariPool в inventory (1/2/3/4). Гипотеза «@TestPropertySource даёт +1 контекст» НЕ подтвердилась (06.12, после удаления — 4). Причина: комбинация mock/spy/Kafka в разных тестах → разные cache keys. Уменьшить count — нужен разбор cache key (макс. эффект: скорость прогона, не корректность) | decisions-log 06.12 |
 
 ## Закрыто
@@ -59,5 +58,6 @@
 | 404 ErrorResponse body | `getById_notFound_returns404`: тип `ErrorResponse` + 5 ассертов (status, error, path, timestamp, message) | 06.12.2026 | mutation 404-body KILLED (10/10 GREEN) |
 | Outbox PENDING assert | `OutboxIntegrationTest`: `PENDING или SENT` + инвариант `sentAt != null ⇔ SENT` (tolerant к включённому relay, детерминизм на текущих настройках сохранён) | 06.12.2026 | test-hygiene, 43/43 GREEN, без мутации (не coverage) |
 | @ConditionalOnProperty (B) | `OutboxRelay` разделён: логика без `@Scheduled` (тесты инжектят вручную), расписание в `OutboxRelayScheduler` с `@ConditionalOnProperty(name="outbox.relay.enabled", matchIfMissing=true)`. Тесты: `enabled=false` (вместо initial-delay=3600000) | 06.12.2026 | 43/43 GREEN; test-hygiene, без мутации (не coverage) |
+| deprecated API | `AbstractKafkaIntegrationTest`: `KafkaContainer` -> `ConfluentKafkaContainer` (Testcontainers 1.21, `org.testcontainers.kafka`); `withImagePullPolicy` не deprecated — оставлен | 06.12.2026 | 43/43 GREEN, deprecated warning исчез |
 | GAP-inv-reserves | inventory: V4 `reserves` (M3.4.1) + plural `POST /inventory/reserves` с `orderId`/`reserveIds[]`/`reservedItems[]` (M3.4.2) | 05.12.2026 | M3.4.1 + M3.4.2, CI #72/#73 |
 
