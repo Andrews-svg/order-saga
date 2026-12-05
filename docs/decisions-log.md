@@ -164,3 +164,19 @@
 - 8/8 GREEN (3 repository + 3 controller + 1 transactionality + 1 compensation).
 - M3.3 мутация `markFailed` → KILLED с первого прогона (RED 1/1, order остался CREATED).
 - 🟡 WireMock `wiremock-standalone:3.9.1` — единственная новая test-зависимость. Альтернатива `MockRestServiceServer` отвергнута: мокает на уровне `RestTemplate`, не проверяет реальный HTTP/404.
+
+## M3.4.1 — inventory: таблица `reserves` (05.12.2026)
+
+**Замысел:** компенсация B (ТЗ 6.4) требует знать, какие резервы сделаны по заказу, чтобы отменить все. Без таблицы `reserves` с `order_id` это невозможно. Восстанавливаем ТЗ 5.4.
+
+**Решения:**
+- V4 `reserves(id, order_id, product_id, qty, status, created_at)` — ТЗ 5.4 стр. 245–255, 1:1.
+- 🟡 `status` CHECK `ACTIVE/RELEASED` — в ТЗ не указан. Добавлен: инвариант жизненного цикла резерва. Дубль с enum в Java (двойной барьер). Запись в decisions-log.
+- Индексы `idx_reserves_order_id`, `idx_reserves_status` — для компенсации и recovery.
+- `ReserveRepository.findByOrderId` — для компенсации (все резервы заказа) и M3.6 (release по orderId).
+
+**Факт:**
+- 2/2 GREEN (`saveAndFindByOrderId`, `save_rejectsInvalidStatus_byCheckConstraint`).
+- M3.4.1 мутация CHECK → KILLED (RED 1/2, точечно).
+
+**GAP (backlog P1):** `GAP-inv-reserves` частично закрыт (таблица есть). Остаётся: `orderId`/`reserveId` в существующем `POST /inventory/reserve` и новый plural `POST /inventory/reserves` — подшаг 2 (M3.4.2).

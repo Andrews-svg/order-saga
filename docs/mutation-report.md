@@ -115,3 +115,11 @@
 | M3.3 | `OrderService.createOrder`: `txHelper.markFailed(...)` в catch убран (компенсация A отключена) | `OrderService.java:27` | `OrderCatalogCheckCompensationIntegrationTest.createOrder_whenProductNotFound_returns422_cancelsOrder_failsSaga`:79 (AssertionFailedError — order остался CREATED, не CANCELLED) | **KILLED** (1/1) |
 
 **Итог M3.3:** GREEN 8/8 → мутация markFailed → RED 1/1 (точечно) → откат → GREEN 8/8. KILLED с первого прогона: тест-дизайн верный, GAP не вскрылся.
+
+## M3.4.1 — inventory: `reserves` table (05.12.2026)
+
+| # | Мутация | Файл:строка | Поймали тесты | Статус |
+|---|---|---|---|---|
+| M3.4.1 | `V4__reserves.sql`: `CHECK (status IN ('ACTIVE','RELEASED'))` убран | `V4__reserves.sql:7` | `ReserveRepositoryIntegrationTest.save_rejectsInvalidStatus_byCheckConstraint`:54 (AssertionError — `NOT_A_STATUS` сохранился). 1 GREEN — точечность | **KILLED** (1/2) |
+
+**Итог M3.4.1:** GREEN 2/2 → мутация CHECK → RED 1/2 → откат → GREEN 2/2.
