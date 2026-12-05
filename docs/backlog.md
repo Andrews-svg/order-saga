@@ -20,7 +20,6 @@
 
 | # | GAP | Источник |
 |---|---|---|
-| @TestPropertySource | 3 Spring context (HikariPool-1/2/3, факт 26.11). Убрать `@TestPropertySource` в `OutboxRelayKafkaIntegrationTest` | errors-log 22.11 |
 | @ConditionalOnProperty (B) | Заменить test-profile на `@ConditionalOnProperty(name="outbox.relay.enabled")` | decisions-log 25.11 |
 | outbox-model | Модель `outbox` расходится: order — UUID id + `published_at` + JSONB (ТЗ 5.3), inventory — BIGSERIAL id + `status PENDING/SENT/FAILED` + TEXT. Единый паттерн был бы каноном | decisions-log M3.1 |
 | GAP-inv-consumer | inventory: нет Kafka-consumer `inventory.release.command` (ТЗ 6.4 шаг 5). Блокер M3.6 | ТЗ 6.4 |
@@ -33,6 +32,7 @@
 | inventory 18.11 | Падение `inventory-service` 18.11 — причина не установлена | ПАМЯТКА v6 |
 | Kafka dual listener | `localhost:9092` + `kafka:9092` для Docker-хоста | ПАМЯТКА v6 |
 | deprecated API | `AbstractKafkaIntegrationTest` (inventory) использует deprecated API — warning в каждом прогоне. Разобрать, заменить на актуальное | прогон 05.12.2026 |
+| Spring context count | 4 HikariPool в inventory (1/2/3/4). Гипотеза «@TestPropertySource даёт +1 контекст» НЕ подтвердилась (06.12, после удаления — 4). Причина: комбинация mock/spy/Kafka в разных тестах → разные cache keys. Уменьшить count — нужен разбор cache key (макс. эффект: скорость прогона, не корректность) | decisions-log 06.12 |
 
 ## Закрыто
 

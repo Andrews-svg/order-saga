@@ -241,3 +241,17 @@
 **Почему без mutation-report:** это не coverage-фикс. Оба состояния (`PENDING`, `SENT`) легальны; мутация здесь flaky по природе (нужно включить relay → сам тест становится race). Канон: test-hygiene ≠ покрытие. Запись в decisions-log, не в mutation-report.
 
 **Факт:** inventory 43/43 GREEN.
+
+## Spring context count — гипотеза @TestPropertySource не подтвердилась (06.12.2026)
+
+**Гипотеза (backlog P1):** `@TestPropertySource` в `OutboxRelayKafkaIntegrationTest` даёт +1 Spring context (HikariPool-3), убрать → контекстов станет меньше.
+
+**Факт:** после удаления `@TestPropertySource` (свойства дублировали `application-test.properties`) — **4 HikariPool** (1/2/3/4), не 2. Гипотеза **НЕ подтвердилась**.
+
+**Причина (факт из лога):** разные cache keys из-за комбинации фикстур в тестах: base `AbstractIntegrationTest` + Kafka (`AbstractKafkaIntegrationTest`) + `@MockitoBean KafkaTemplate` (`OutboxRelayIntegrationTest`) + `@MockitoSpyBean SagaStateRepository` (`OutboxRelayRollbackIntegrationTest`). Каждый уникальный mock/spy меняет cache key → новый контекст. Это Spring test cache, не баг.
+
+**Что сделано:**
+- `@TestPropertySource` удалён — чистка (свойства дублировали `application-test.properties`, объективно лишние).
+- Долг переформулирован в P2: «Spring context count» — уменьшить count требует разбора cache key; эффект — скорость прогона, не корректность.
+
+**Факт:** 43/43 GREEN после удаления. Урок: гипотеза ≠ факт. Проверяй, не упорствуй.
