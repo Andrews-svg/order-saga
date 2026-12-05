@@ -64,9 +64,9 @@ class OutboxIntegrationTest extends AbstractIntegrationTest {
         OutboxEvent event = events.get(0);
         assertThat(event.getEventType()).isEqualTo("inventory.reserved");
         assertThat(event.getAggregateId()).isEqualTo(id);
-        assertThat(event.getStatus()).isEqualTo("PENDING");
+        assertThat(event.getStatus()).isIn("PENDING", "SENT");
         assertThat(event.getPayload()).contains("\"reservedQuantity\":30");
-        assertThat(event.getSentAt()).isNull();
+        assertThat(event.getSentAt() != null).isEqualTo("SENT".equals(event.getStatus()));
     }
 
     @Test
@@ -80,7 +80,7 @@ class OutboxIntegrationTest extends AbstractIntegrationTest {
         List<OutboxEvent> events = outboxRepository.findAll();
         assertThat(events).hasSize(1);
         assertThat(events.get(0).getEventType()).isEqualTo("inventory.released");
-        assertThat(events.get(0).getStatus()).isEqualTo("PENDING");
+        assertThat(events.get(0).getStatus()).isIn("PENDING", "SENT");
     }
 
     @Test

@@ -231,3 +231,13 @@
 **Решение:** тест принимает `ErrorResponse`, 5 ассертов: `status`, `error`, `path`, `timestamp`, `message`. Мутация `path` → KILLED.
 
 **Факт:** 10/10 GREEN; 404-body мутация KILLED (1/10 RED). Долг закрыт.
+
+## Outbox PENDING assert — test-hygiene (06.12.2026)
+
+**Замысел:** `OutboxIntegrationTest` ассертил `status == PENDING` жёстко. Сейчас relay отключён (`initial-delay-ms=3600000`), поэтому `PENDING` детерминирован. Но тест **fragile**: если relay включат (например, `initial-delay=0` для нового теста) — тест упадёт спонтанно, хотя код верный. Цель теста — «reserve создал outbox», а не «relay не успел».
+
+**Решение:** `status` — `isIn("PENDING", "SENT")`; инвариант `sentAt != null ⇔ SENT`. Тайминг relay проверяет `OutboxRelayIntegrationTest` отдельно. Дубль не вводим.
+
+**Почему без mutation-report:** это не coverage-фикс. Оба состояния (`PENDING`, `SENT`) легальны; мутация здесь flaky по природе (нужно включить relay → сам тест становится race). Канон: test-hygiene ≠ покрытие. Запись в decisions-log, не в mutation-report.
+
+**Факт:** inventory 43/43 GREEN.
