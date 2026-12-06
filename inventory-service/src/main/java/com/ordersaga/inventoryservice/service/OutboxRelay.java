@@ -14,9 +14,6 @@ import java.util.concurrent.TimeUnit;
 public class OutboxRelay {
 
     private static final Logger log = LoggerFactory.getLogger(OutboxRelay.class);
-    static final String STATUS_PENDING = "PENDING";
-    static final String STATUS_SENT = "SENT";
-    static final String STATUS_FAILED = "FAILED";
     private static final long SEND_TIMEOUT_SECONDS = 10;
 
     private final OutboxEventRepository repository;
@@ -32,7 +29,7 @@ public class OutboxRelay {
     }
 
     public void publishPending() {
-        List<OutboxEvent> pending = repository.findByStatusOrderByCreatedAtAsc(STATUS_PENDING);
+        List<OutboxEvent> pending = repository.findByPublishedAtIsNullOrderByCreatedAtAsc();
         for (OutboxEvent event : pending) {
             publishOne(event);
         }
@@ -43,20 +40,14 @@ public class OutboxRelay {
             kafkaTemplate.send(event.getEventType(), event.getAggregateId().toString(), event.getPayload())
                     .get(SEND_TIMEOUT_SECONDS, TimeUnit.SECONDS);
             try {
-                txHelper.markSent(event.getId());
+                txHelper.markPublished(event.getId());
             } catch (Exception ex) {
-                log.warn("Outbox markSent failed, event stays PENDING (at-least-once, consumer dedups): id={}, type={}",
+                log.warn("Outbox markPublished failed, event stays unpublished (at-least-once, consumer dedups): id={}, type={}",
                         event.getId(), event.getEventType(), ex);
             }
         } catch (Exception ex) {
-            log.warn("Outbox publish failed: id={}, type={}, aggregateId={}",
+            log.warn("Outbox publish failed, event stays unpublished for next tick: id={}, type={}, aggregateId={}",
                     event.getId(), event.getEventType(), event.getAggregateId(), ex);
-            try {
-                txHelper.markFailed(event.getId());
-            } catch (Exception markEx) {
-                log.warn("Outbox markFailed failed, continuing batch: id={}, type={}",
-                        event.getId(), event.getEventType(), markEx);
-            }
         }
     }
 }

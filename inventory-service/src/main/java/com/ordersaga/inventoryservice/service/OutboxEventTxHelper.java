@@ -6,6 +6,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
+import java.util.UUID;
 
 @Component
 public class OutboxEventTxHelper {
@@ -17,17 +18,9 @@ public class OutboxEventTxHelper {
     }
 
     @Transactional
-    public void markSent(Long id) {
+    public void markPublished(UUID id) {
         OutboxEvent event = repository.findById(id).orElseThrow();
-        event.setStatus(OutboxRelay.STATUS_SENT);
-        event.setSentAt(OffsetDateTime.now());
-        repository.save(event);
-    }
-
-    @Transactional
-    public void markFailed(Long id) {
-        OutboxEvent event = repository.findById(id).orElseThrow();
-        event.setStatus(OutboxRelay.STATUS_FAILED);
+        event.setPublishedAt(OffsetDateTime.now());
         repository.save(event);
     }
 }

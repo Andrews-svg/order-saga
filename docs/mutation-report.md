@@ -155,3 +155,21 @@
 | 404-body | `GlobalExceptionHandler.handleNotFound`: `request.getRequestURI()` → `"mutated-path"` | `GlobalExceptionHandler.java:24` | `ProductControllerIntegrationTest.getById_notFound_returns404`:81 (AssertionFailedError — `body.path()` ≠ `/products/{id}`). 9 остальных GREEN — точечность | **KILLED** (1/10) |
 
 **Итог 404-body:** GREEN 10/10 → мутация path → RED 1/10 → откат → GREEN 10/10. Долг закрыт: тест проверяет тело (`ErrorResponse` + 5 ассертов), а не только статус.
+
+## M3.4.5 — inventory: outbox-model A → канон ТЗ 5.4 (06.12.2026)
+
+Закрытие долга `outbox-model` (P1). Модель inventory приведена к ТЗ 5.4: `UUID id`, `payload JSONB` + `@JdbcTypeCode`, `published_at` (NULL = PENDING), partial-индекс `WHERE published_at IS NULL`. FAILED/sent_at/status удалены.
+
+| # | Мутация | Файл:строка | Поймали тесты | Статус |
+|---|---|---|---|---|
+| M3.4.5-M1 | `OutboxRelay.publishPending`: `repository.findByPublishedAtIsNullOrderByCreatedAtAsc()` → `repository.findAll()` (публикуем уже опубликованные, дубли в Kafka) | `OutboxRelay.java:32` | **4 RED из 4 unit:** `OutboxRelayUnitTest.publishPending_skipsFailedAndContinues_whenSendThrows`:80 (WantedButNotInvoked), `sendsToKafkaAndMarksPublished`:60 (WantedButNotInvoked), `keepsUnpublished_whenSendFutureFails` (UnnecessaryStubbing), `noop_whenNoUnpublished` (UnnecessaryStubbing) | **KILLED** (4/4) |
+| M3.4.5-M2 | `OutboxEventTxHelper.markPublished`: `event.setPublishedAt(OffsetDateTime.now())` убран (published_at остаётся NULL, событие публикуется повторно каждый тик) | `OutboxEventTxHelper.java:23` | **3 RED:** `OutboxRelayIntegrationTest.publishPending_marksUnpublishedAsPublished`:58, `publishPending_skipsAlreadyPublished`:71, `OutboxRelayKafkaIntegrationTest.publishPending_sendsRealMessageToKafka_andMarksPublished`:73 | **KILLED** (3/3) |
+| M3.4.5-M3 | `OutboxRelay.publishOne`: `txHelper.markPublished(event.getId())` добавлен в outer catch (при ошибке send помечаем опубликованным — at-most-once, тихая потеря) | `OutboxRelay.java:49` | **2 RED:** `OutboxRelayUnitTest.publishPending_skipsFailedAndContinues_whenSendThrows`:79 (NeverWantedButInvoked), `publishPending_keepsUnpublished_whenSendFutureFails`:95 (NeverWantedButInvoked) | **KILLED** (2/2) |
+
+**Итог M3.4.5:** GREEN 43/43 → M1 → RED 4 → откат → M2 → RED 3 → откат → M3 → RED 2 → откат → GREEN 43/43. Все три мутации KILLED. Долг `outbox-model` закрыт.
+
+**Supersedes A4.4:** механика A4.4 (`markFailed` в собственном try/catch для атомарности батча) больше не нужна — единственный writer в БД `markPublished`, идемпотентный. `OutboxRelayRollbackIntegrationTest` удалён. Побочный эффект: удаление `@MockitoSpyBean OutboxEventRepository` + `@MockitoBean KafkaTemplate` из этого класса снижает Spring context count на 1 (долг `Spring context count` — переоценка в сторону «лучше»).
+
+**Уроки (в errors-log):**
+- JSONB при roundtrip нормализует payload (whitespace + порядок ключей) — сравнение строкой запрещено, только `JsonNode`.
+- `ObjectMapper.readTree` бросает checked `JsonProcessingException` — метод обязан `throws Exception`.

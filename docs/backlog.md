@@ -20,7 +20,6 @@
 
 | # | GAP | Источник |
 |---|---|---|
-| outbox-model | Модель `outbox` расходится: order — UUID id + `published_at` + JSONB (ТЗ 5.3), inventory — BIGSERIAL id + `status PENDING/SENT/FAILED` + TEXT. Единый паттерн был бы каноном | decisions-log M3.1 |
 | GAP-inv-consumer | inventory: нет Kafka-consumer `inventory.release.command` (ТЗ 6.4 шаг 5). Блокер M3.6 | ТЗ 6.4 |
 | GAP-order-relay | order: нет outbox-relay (`order.created`, `inventory.release.command` → Kafka). Блокер M3.5/M3.6 | ТЗ 6.4 шаг 4 |
 
@@ -60,3 +59,4 @@
 | GAP-inv-reserves | inventory: V4 `reserves` (M3.4.1) + plural `POST /inventory/reserves` с `orderId`/`reserveIds[]`/`reservedItems[]` (M3.4.2) | 05.12.2026 | M3.4.1 + M3.4.2, CI #72/#73 |
 | inventory 18.11 (переформулирован) | Формулировка «падение inventory-service 18.11» ошибочна: 18.11 — день M1 (product-service), inventory ещё не существовал (M2 с 20.11). Факт: временный CI-фейл прогона M1, закрыт коммитами того же дня; код-баг не подтверждён | 06.12.2026 | git log 17–19.11: 14 коммитов product-service, CI #52+ зелёные |
 | Spring context count | Принято как есть: 4 HikariPool — следствие разных cache keys (mock/spy/Kafka), не баг. Изоляция тестов > скорость прогона. Разбор cache key — post-MVP | 06.12.2026 | decisions-log 06.12 |
+| outbox-model | inventory: модель `outbox` приведена к ТЗ 5.4 (UUID id, payload JSONB + @JdbcTypeCode, published_at NULL=PENDING, partial-индекс WHERE published_at IS NULL). FAILED/sent_at/status удалены. V5 DROP+CREATE. A4.4 superseded, rollback-тест удалён | 06.12.2026 | M3.4.5, 43/43 GREEN, 3 мутации KILLED |

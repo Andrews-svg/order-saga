@@ -75,3 +75,10 @@
 | Дата | Ситуация | Урок |
 |---|---|---|
 | 06.12.2026 | Долг `inventory 18.11` в backlog ссылался только на ПАМЯТКУ v6 (внутренний документ, вне git). В errors-log за 18.11 записан другой урок (M6 product-service). Формулировка не подтверждалась репо | Долг без источника в репо (только ПАМЯТКА) — переформулировать по факту перед закрытием. ПАМЯТКА ≠ источник истины. Проверка: `git log --since --until` за период долга |
+
+## M3.4.5 — уроки outbox-model A (06.12.2026)
+
+| Дата | Ситуация | Урок |
+|---|---|---|
+| 06.12.2026 | `OutboxRelayKafkaIntegrationTest`: `assertThat(record.value()).isEqualTo(payload)` — RED. `OutboxIntegrationTest`: `contains("\"reservedQuantity\":30")` — RED. Причина общая: `payload JSONB` при roundtrip через PostgreSQL нормализуется (пробел после `:`, порядок ключей по длине+алфавиту). Багов в коде нет | **Сравнение JSONB-полей со строкой «байт в байт» запрещено.** JSONB нормализует whitespace + порядок ключей. Сравнивать через парсинг: `new ObjectMapper().readTree(a).isEqualTo(readTree(b))` или `get("field").asInt()`. Потребители Kafka парсят JSON — нормализация для них эквивалентна |
+| 06.12.2026 | `compileTestJava` RED: `ObjectMapper.readTree` — `unreported exception JsonProcessingException; must be caught or declared`. Добавил `readTree`, но `throws Exception` — не везде (в `OutboxRelayKafkaIntegrationTest` забыл, в `OutboxIntegrationTest` — добавил) | `ObjectMapper.readTree` / `writeValueAsString` бросают checked `JsonProcessingException`. Метод теста обязан `throws Exception` (или обёртка try/catch). Правило: **мутация должна компилироваться** + **правка в нескольких файлах — проверять КАЖДЫЙ** |

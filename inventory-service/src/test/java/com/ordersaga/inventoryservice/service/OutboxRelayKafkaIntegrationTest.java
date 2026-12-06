@@ -3,6 +3,7 @@ package com.ordersaga.inventoryservice.service;
 import com.ordersaga.inventoryservice.AbstractKafkaIntegrationTest;
 import com.ordersaga.inventoryservice.domain.OutboxEvent;
 import com.ordersaga.inventoryservice.repository.OutboxEventRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,16 +33,17 @@ class OutboxRelayKafkaIntegrationTest extends AbstractKafkaIntegrationTest {
     }
 
     @Test
-    void publishPending_sendsRealMessageToKafka_andMarksSent() {
+    void publishPending_sendsRealMessageToKafka_andMarksPublished() throws Exception {
         String topic = "inventory.reserved.test-" + UUID.randomUUID();
         UUID aggregateId = UUID.randomUUID();
         String payload = "{\"productId\":\"" + aggregateId + "\",\"qty\":7}";
 
         OutboxEvent event = new OutboxEvent();
+        event.setId(UUID.randomUUID());
         event.setEventType(topic);
         event.setAggregateId(aggregateId);
         event.setPayload(payload);
-        Long eventId = outboxRepository.save(event).getId();
+        UUID eventId = outboxRepository.save(event).getId();
 
         Map<String, Object> props = new java.util.HashMap<>();
         props.put(org.apache.kafka.clients.consumer.ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers());
@@ -64,11 +66,10 @@ class OutboxRelayKafkaIntegrationTest extends AbstractKafkaIntegrationTest {
                     KafkaTestUtils.getSingleRecord(consumer, topic, Duration.ofSeconds(10));
 
             assertThat(record.key()).isEqualTo(aggregateId.toString());
-            assertThat(record.value()).isEqualTo(payload);
+            assertThat(new ObjectMapper().readTree(record.value())).isEqualTo(new ObjectMapper().readTree(payload));
         }
 
         OutboxEvent reloaded = outboxRepository.findById(eventId).orElseThrow();
-        assertThat(reloaded.getStatus()).isEqualTo(OutboxRelay.STATUS_SENT);
-        assertThat(reloaded.getSentAt()).isNotNull();
+        assertThat(reloaded.getPublishedAt()).isNotNull();
     }
 }

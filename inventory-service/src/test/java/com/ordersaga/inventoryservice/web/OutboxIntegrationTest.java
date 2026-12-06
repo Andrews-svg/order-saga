@@ -1,13 +1,14 @@
 package com.ordersaga.inventoryservice.web;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ordersaga.inventoryservice.AbstractIntegrationTest;
-import com.ordersaga.inventoryservice.domain.OutboxEvent;
 import com.ordersaga.inventoryservice.domain.Inventory;
+import com.ordersaga.inventoryservice.domain.OutboxEvent;
 import com.ordersaga.inventoryservice.dto.ReleaseRequest;
 import com.ordersaga.inventoryservice.dto.ReserveRequest;
 import com.ordersaga.inventoryservice.repository.IdempotencyKeyRepository;
-import com.ordersaga.inventoryservice.repository.OutboxEventRepository;
 import com.ordersaga.inventoryservice.repository.InventoryRepository;
+import com.ordersaga.inventoryservice.repository.OutboxEventRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -52,7 +53,7 @@ class OutboxIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void reserve_createsPendingOutboxEvent() {
+    void reserve_createsOutboxEvent() throws Exception {
         UUID id = seedStock(100, 0);
 
         ResponseEntity<String> response = rest.postForEntity(
@@ -62,15 +63,14 @@ class OutboxIntegrationTest extends AbstractIntegrationTest {
         List<OutboxEvent> events = outboxRepository.findAll();
         assertThat(events).hasSize(1);
         OutboxEvent event = events.get(0);
+        assertThat(event.getId()).isNotNull();
         assertThat(event.getEventType()).isEqualTo("inventory.reserved");
         assertThat(event.getAggregateId()).isEqualTo(id);
-        assertThat(event.getStatus()).isIn("PENDING", "SENT");
-        assertThat(event.getPayload()).contains("\"reservedQuantity\":30");
-        assertThat(event.getSentAt() != null).isEqualTo("SENT".equals(event.getStatus()));
+        assertThat(new ObjectMapper().readTree(event.getPayload()).get("reservedQuantity").asInt()).isEqualTo(30);
     }
 
     @Test
-    void release_createsPendingOutboxEvent() {
+    void release_createsOutboxEvent() throws Exception {
         UUID id = seedStock(100, 50);
 
         ResponseEntity<String> response = rest.postForEntity(
@@ -80,7 +80,6 @@ class OutboxIntegrationTest extends AbstractIntegrationTest {
         List<OutboxEvent> events = outboxRepository.findAll();
         assertThat(events).hasSize(1);
         assertThat(events.get(0).getEventType()).isEqualTo("inventory.released");
-        assertThat(events.get(0).getStatus()).isIn("PENDING", "SENT");
     }
 
     @Test

@@ -36,21 +36,21 @@ class OutboxRelayUnitTest {
     @InjectMocks
     private OutboxRelay relay;
 
-    private OutboxEvent pending(long id, String type, UUID aggregateId, String payload) {
+    private OutboxEvent pending(UUID id, String type, UUID aggregateId, String payload) {
         OutboxEvent e = new OutboxEvent();
         ReflectionTestUtils.setField(e, "id", id);
         e.setEventType(type);
         e.setAggregateId(aggregateId);
         e.setPayload(payload);
-        e.setStatus(OutboxRelay.STATUS_PENDING);
         return e;
     }
 
     @Test
-    void publishPending_sendsToKafkaAndMarksSent() {
+    void publishPending_sendsToKafkaAndMarksPublished() {
+        UUID id = UUID.randomUUID();
         UUID aggId = UUID.randomUUID();
-        OutboxEvent event = pending(1L, "inventory.reserved", aggId, "{\"x\":1}");
-        when(repository.findByStatusOrderByCreatedAtAsc(OutboxRelay.STATUS_PENDING))
+        OutboxEvent event = pending(id, "inventory.reserved", aggId, "{\"x\":1}");
+        when(repository.findByPublishedAtIsNullOrderByCreatedAtAsc())
                 .thenReturn(List.of(event));
         when(kafkaTemplate.send(eq("inventory.reserved"), eq(aggId.toString()), eq("{\"x\":1}")))
                 .thenReturn(CompletableFuture.completedFuture((SendResult<String, String>) null));
@@ -58,14 +58,16 @@ class OutboxRelayUnitTest {
         relay.publishPending();
 
         verify(kafkaTemplate).send(eq("inventory.reserved"), eq(aggId.toString()), eq("{\"x\":1}"));
-        verify(txHelper).markSent(1L);
+        verify(txHelper).markPublished(id);
     }
 
     @Test
-    void publishPending_marksFailedAndContinues_whenSendThrows() {
-        OutboxEvent failing = pending(1L, "inventory.reserved", UUID.randomUUID(), "{\"a\":1}");
-        OutboxEvent ok = pending(2L, "inventory.released", UUID.randomUUID(), "{\"b\":2}");
-        when(repository.findByStatusOrderByCreatedAtAsc(OutboxRelay.STATUS_PENDING))
+    void publishPending_skipsFailedAndContinues_whenSendThrows() {
+        UUID failId = UUID.randomUUID();
+        UUID okId = UUID.randomUUID();
+        OutboxEvent failing = pending(failId, "inventory.reserved", UUID.randomUUID(), "{\"a\":1}");
+        OutboxEvent ok = pending(okId, "inventory.released", UUID.randomUUID(), "{\"b\":2}");
+        when(repository.findByPublishedAtIsNullOrderByCreatedAtAsc())
                 .thenReturn(List.of(failing, ok));
         when(kafkaTemplate.send(eq("inventory.reserved"), anyString(), anyString()))
                 .thenThrow(new RuntimeException("kafka down"));
@@ -74,14 +76,15 @@ class OutboxRelayUnitTest {
 
         relay.publishPending();
 
-        verify(txHelper).markFailed(1L);
-        verify(txHelper).markSent(2L);
+        verify(txHelper, never()).markPublished(failId);
+        verify(txHelper).markPublished(okId);
     }
 
     @Test
-    void publishPending_marksFailed_whenSendFutureFails() {
-        OutboxEvent event = pending(1L, "inventory.reserved", UUID.randomUUID(), "{\"x\":1}");
-        when(repository.findByStatusOrderByCreatedAtAsc(OutboxRelay.STATUS_PENDING))
+    void publishPending_keepsUnpublished_whenSendFutureFails() {
+        UUID id = UUID.randomUUID();
+        OutboxEvent event = pending(id, "inventory.reserved", UUID.randomUUID(), "{\"x\":1}");
+        when(repository.findByPublishedAtIsNullOrderByCreatedAtAsc())
                 .thenReturn(List.of(event));
         CompletableFuture<SendResult<String, String>> failed = new CompletableFuture<>();
         failed.completeExceptionally(new RuntimeException("kafka async down"));
@@ -89,16 +92,17 @@ class OutboxRelayUnitTest {
 
         relay.publishPending();
 
-        verify(txHelper).markFailed(1L);
+        verify(txHelper, never()).markPublished(id);
     }
 
     @Test
-    void publishPending_noop_whenNoPending() {
-        when(repository.findByStatusOrderByCreatedAtAsc(OutboxRelay.STATUS_PENDING))
+    void publishPending_noop_whenNoUnpublished() {
+        when(repository.findByPublishedAtIsNullOrderByCreatedAtAsc())
                 .thenReturn(List.of());
 
         relay.publishPending();
 
         verify(kafkaTemplate, never()).send(anyString(), anyString(), anyString());
+        verify(txHelper, never()).markPublished(org.mockito.ArgumentMatchers.any());
     }
 }

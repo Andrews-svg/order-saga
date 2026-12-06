@@ -307,3 +307,32 @@
 **Причина (факт из лога):** разные cache keys из комбинации фикстур — base + Kafka + @MockitoBean KafkaTemplate + @MockitoSpyBean SagaStateRepository. Каждый уникальный mock/spy меняет cache key → новый контекст. Это Spring test cache, не баг.
 
 **Решение:** принять как есть (🟢). Изоляция тестов — ценность выше скорости прогона. Разбор cache key — post-MVP, если скорость станет проблемой. Долг переведён в «Закрыто».
+
+## M3.4.5 — outbox-model A: inventory → канон ТЗ 5.4 (06.12.2026)
+
+**Контекст (долг P1 `outbox-model`):** модель `outbox` в inventory расходилась с ТЗ 5.4 — `BIGSERIAL id` + `status PENDING/SENT/FAILED` + `sent_at` + `TEXT payload`. ТЗ 5.3 (order) и 5.4 (inventory) предписывают **одну и ту же** модель: `UUID id`, `payload JSONB`, `published_at`, partial-индекс `WHERE published_at IS NULL`. Разведка 06.12 подтвердила: отклонение inventory от ТЗ — GAP соответствия, не осознанный компромисс. Развилка A/B/C → **A (канон)**, решение принято Шифу+Туди.
+
+**Чем была плоха старая модель — семантика, не стиль:**
+1. **`FAILED` — кладбище.** Relay выбирал только `PENDING`; при ошибке send `markFailed` → `FAILED`; механизма `FAILED→PENDING` не было. Событие терялось навсегда, хотя outbox обещает at-least-once (ТЗ 5.6).
+2. **Два источника истины** (`status` + `sent_at`) могли разойтись — отсюда тест-инвариант `sentAt ⇔ SENT`, лечивший симптом.
+3. `TEXT payload` — БД не валидировала JSON.
+4. Full index `(status, created_at)` вместо partial.
+
+**Решение (A, 🟢 канон ТЗ 5.4):**
+- Flyway **V5** (`V5__outbox_align_tz.sql`): `DROP TABLE outbox` + `CREATE` по ТЗ 5.4 + partial-индекс. **Обоснование DROP+CREATE:** MVP, dev-стадия, outbox семантически — очередь, данных для сохранения нет. ALTER с конверсией `BIGSERIAL id → UUID` — переусложнение для MVP. Запись фиксирует выбор.
+- Entity `OutboxEvent`: `UUID id`, `payload` — `@JdbcTypeCode(SqlTypes.JSON) String` + `columnDefinition="jsonb"`, `published_at`. `status`/`sent_at`/`STATUS_*` удалены.
+- `OutboxEventRepository`: `JpaRepository<OutboxEvent, UUID>`, `findByPublishedAtIsNullOrderByCreatedAtAsc()`.
+- `OutboxService.record`: `event.setId(UUID.randomUUID())` (app-generated, как PK-канон product/order).
+- `OutboxEventTxHelper`: только `markPublished(UUID)` (`@Transactional`, `published_at = now()`). `markSent`/`markFailed` удалены.
+- `OutboxRelay`: выборка `findByPublishedAtIsNull...`, `markPublished`, FAILED-ветка схлопнута до `log.warn` — `published_at` остаётся NULL → следующий тик повторит. **Настоящий at-least-once по ТЗ 5.6.**
+- `OutboxRelayScheduler` — без изменений (SRP, B от 06.12).
+
+**Supersedes A4.4 (осознанно):** A4.4 защищал per-event атомарность `markSent`/`markFailed` в try/catch. После A единственный writer в БД — `markPublished`, идемпотентный; падение `markPublished` безопасно (следующий тик повторит). Механика A4.4 больше не нужна. `OutboxRelayRollbackIntegrationTest` **удалён** — проверять нечего. Покрытие «батч продолжается при ошибке» переехало в `OutboxRelayUnitTest.publishPending_skipsFailedAndContinues_whenSendThrows`.
+
+**Побочный эффект:** удаление `@MockitoSpyBean OutboxEventRepository` + `@MockitoBean KafkaTemplate` из rollback-теста снижает Spring context count на 1. Долг `Spring context count` (закрыт 06.12 как «принято») — переоценка в сторону «лучше»: часть cache keys ушла вместе с тестом.
+
+**Тесты:** 6 файлов переписаны под ТЗ-модель, 1 удалён. `JSONB`-урок: payload при roundtrip нормализуется (whitespace + порядок ключей) — сравнение строкой запрещено, только `JsonNode` (`ObjectMapper.readTree`). Добавлен `publishedEvent_notReturnedByFindUnpublished` (закрывает мутацию M1 «findAll»). 43/43 GREEN.
+
+**Мутации:** M3.4.5-M1/M2/M3 — все **KILLED** (4/2/3 RED соответственно). Детали — mutation-report.
+
+**Долг `outbox-model` (P1) — закрыт.** Inventory — образец outbox-модели для order M3.5 (GAP-order-relay).
