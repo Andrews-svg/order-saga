@@ -28,8 +28,6 @@
 
 | # | GAP | Источник |
 |---|---|---|
-| inventory 18.11 | Падение `inventory-service` 18.11 — причина не установлена | ПАМЯТКА v6 |
-| Spring context count | 4 HikariPool в inventory (1/2/3/4). Гипотеза «@TestPropertySource даёт +1 контекст» НЕ подтвердилась (06.12, после удаления — 4). Причина: комбинация mock/spy/Kafka в разных тестах → разные cache keys. Уменьшить count — нужен разбор cache key (макс. эффект: скорость прогона, не корректность) | decisions-log 06.12 |
 
 ## Закрыто
 
@@ -60,4 +58,5 @@
 | deprecated API | `AbstractKafkaIntegrationTest`: `KafkaContainer` -> `ConfluentKafkaContainer` (Testcontainers 1.21, `org.testcontainers.kafka`); `withImagePullPolicy` не deprecated — оставлен | 06.12.2026 | 43/43 GREEN, deprecated warning исчез |
 | Kafka dual listener | Kafka: `PLAINTEXT://localhost:9092` (хост) + `INTERNAL://kafka:29092` (Docker); inventory env `SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:29092`, `depends_on: kafka` | 06.12.2026 | TCP OK to kafka:29092 из контейнера, стек healthy |
 | GAP-inv-reserves | inventory: V4 `reserves` (M3.4.1) + plural `POST /inventory/reserves` с `orderId`/`reserveIds[]`/`reservedItems[]` (M3.4.2) | 05.12.2026 | M3.4.1 + M3.4.2, CI #72/#73 |
-
+| inventory 18.11 (переформулирован) | Формулировка «падение inventory-service 18.11» ошибочна: 18.11 — день M1 (product-service), inventory ещё не существовал (M2 с 20.11). Факт: временный CI-фейл прогона M1, закрыт коммитами того же дня; код-баг не подтверждён | 06.12.2026 | git log 17–19.11: 14 коммитов product-service, CI #52+ зелёные |
+| Spring context count | Принято как есть: 4 HikariPool — следствие разных cache keys (mock/spy/Kafka), не баг. Изоляция тестов > скорость прогона. Разбор cache key — post-MVP | 06.12.2026 | decisions-log 06.12 |
