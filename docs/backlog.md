@@ -21,7 +21,6 @@
 | # | GAP | Источник |
 |---|---|---|
 | GAP-inv-consumer | inventory: нет Kafka-consumer `inventory.release.command` (ТЗ 6.4 шаг 5). Блокер M3.6 | ТЗ 6.4 |
-| GAP-order-relay | order: **инфраструктурная часть закрыта** (M3.5a — OutboxService/Relay/Scheduler/TxHelper + 11 тестов + 3 мутации KILLED). **Осталось:** использование — `confirmOrder` + `CONFIRMED` + `order.created` (M3.5b) | ТЗ 6.4 шаг 4 |
 
 ## P2 — post-MVP
 
@@ -60,3 +59,4 @@
 | inventory 18.11 (переформулирован) | Формулировка «падение inventory-service 18.11» ошибочна: 18.11 — день M1 (product-service), inventory ещё не существовал (M2 с 20.11). Факт: временный CI-фейл прогона M1, закрыт коммитами того же дня; код-баг не подтверждён | 06.12.2026 | git log 17–19.11: 14 коммитов product-service, CI #52+ зелёные |
 | Spring context count | Принято как есть: 4 HikariPool — следствие разных cache keys (mock/spy/Kafka), не баг. Изоляция тестов > скорость прогона. Разбор cache key — post-MVP | 06.12.2026 | decisions-log 06.12 |
 | outbox-model | inventory: модель `outbox` приведена к ТЗ 5.4 (UUID id, payload JSONB + @JdbcTypeCode, published_at NULL=PENDING, partial-индекс WHERE published_at IS NULL). FAILED/sent_at/status удалены. V5 DROP+CREATE. A4.4 superseded, rollback-тест удалён | 06.12.2026 | M3.4.5, 43/43 GREEN, 3 мутации KILLED |
+| GAP-order-relay | order: outbox-relay инфраструктура (M3.5a) + использование (M3.5b) — `confirmOrder` → `CONFIRMED` + `order.created` атомарно в TX3. Happy path end-to-end (ТЗ 6.2 шаг 4) | 07.12.2026 | M3.5a+M3.5b, 21/21 GREEN, 6 мутаций KILLED (3+3) |

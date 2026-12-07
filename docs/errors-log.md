@@ -89,3 +89,9 @@
 |---|---|---|
 | 07.12.2026 | `WriteAllText` в `order-service/src/test/.../service/OutboxRelayUnitTest.java` → `DirectoryNotFoundException`. В order тестовая подпапка `service` не существовала (в inventory была — копировал паттерн, но не структуру) | Перед `[System.IO.File]::WriteAllText` — проверять/создавать директорию: `if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force }`. Паттерн из inventory ≠ структура order |
 | 07.12.2026 | В плане M3.5a назвал «10 новых тестов» (3 repo — ошибся, на самом деле 3, арифметика: 3+4+3+1=11). XML-сверка показала `TOTAL = 21` (10 старых + 11 новых) | Число тестов — **по XML-сверке**, не по памяти и не по ручному счёту в плане. План — гипотеза, XML — факт |
+
+## M3.5b — уроки confirmOrder (07.12.2026)
+
+| Дата | Ситуация | Урок |
+|---|---|---|
+| 07.12.2026 | `OrderTxHelper.java`: вставка `confirmOrder` через `.Replace` с паттерном `"    @Transactional`r`n    public void markCompensating"` — метод не вставился. Файл LF, в паттерне CRLF — не совпало. Урок M3.4.5 повторился | **Правило подтверждено:** вставка целых методов/блоков — через `ReadAllLines` + `Insert` по индексу (поиск якоря `-match`, вставка перед/после), **не** `.Replace` со строкой. `.Replace` — только для одной строки без переносов. Для многострочного — `ReadAllLines` |

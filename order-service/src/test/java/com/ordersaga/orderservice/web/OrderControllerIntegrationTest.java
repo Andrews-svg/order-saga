@@ -5,6 +5,8 @@ import com.ordersaga.orderservice.domain.Order;
 import com.ordersaga.orderservice.domain.SagaState;
 import com.ordersaga.orderservice.repository.OrderRepository;
 import com.ordersaga.orderservice.repository.SagaStateRepository;
+import com.ordersaga.orderservice.domain.OutboxEvent;
+import com.ordersaga.orderservice.repository.OutboxEventRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,8 +35,12 @@ class OrderControllerIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     SagaStateRepository sagaStateRepository;
 
+    @Autowired
+    OutboxEventRepository outboxRepository;
+
     @BeforeEach
     void clean() {
+        outboxRepository.deleteAll();
         sagaStateRepository.deleteAll();
         orderRepository.deleteAll();
     }
@@ -62,18 +68,24 @@ class OrderControllerIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(resp.getBody()).containsKeys("orderId", "status");
-        assertThat(resp.getBody().get("status")).isEqualTo("CREATED");
+        assertThat(resp.getBody().get("status")).isEqualTo("CONFIRMED");
 
         UUID orderId = UUID.fromString(resp.getBody().get("orderId").toString());
         Order order = orderRepository.findById(orderId).orElseThrow();
         assertThat(order.getCustomerId()).isEqualTo(customerId);
-        assertThat(order.getStatus()).isEqualTo("CREATED");
+        assertThat(order.getStatus()).isEqualTo("CONFIRMED");
         assertThat(order.getTotalAmount()).isEqualByComparingTo(new BigDecimal("99.98"));
         assertThat(order.getItems()).hasSize(1);
 
         SagaState saga = sagaStateRepository.findByOrderId(orderId).orElseThrow();
-        assertThat(saga.getStatus()).isEqualTo("RESERVED");
-        assertThat(saga.getCurrentStep()).isEqualTo("RESERVE");
+        assertThat(saga.getStatus()).isEqualTo("COMPLETED");
+        assertThat(saga.getCurrentStep()).isEqualTo("CONFIRM_ORDER");
+
+        List<OutboxEvent> outbox = outboxRepository.findAll();
+        assertThat(outbox).hasSize(1);
+        assertThat(outbox.get(0).getEventType()).isEqualTo("order.created");
+        assertThat(outbox.get(0).getAggregateId()).isEqualTo(orderId);
+        assertThat(outbox.get(0).getPublishedAt()).isNull();
     }
 
     @Test

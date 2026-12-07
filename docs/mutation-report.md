@@ -187,3 +187,17 @@
 **Итог M3.5a:** GREEN 21/21 → M1 → RED 4 → откат → M2 → RED 3 → откат → M3 → RED 2 → откат → GREEN 21/21. Все три мутации KILLED. GAP-order-relay закрыт (инфраструктурная часть).
 
 **Тестов в order:** 10 → 21 (+11: 3 repo, 4 unit, 3 integration, 1 Kafka).
+
+## M3.5b — order: `confirmOrder` + `CONFIRMED` + `order.created` (07.12.2026)
+
+Закрытие ТЗ 6.2 шаг 4 — happy path end-to-end. `confirmOrder` — TX3 после `markReserved` (TX2): saga `COMPLETED`, order `CONFIRMED`, `outboxService.record("order.created", ...)` — атомарно. Разделение TX2/TX3 = сценарий recovery D (ТЗ 6.6, M3.7).
+
+| # | Мутация | Файл:строка | Поймали тесты | Статус |
+|---|---|---|---|---|
+| M3.5b-M1 | `OrderTxHelper.confirmOrder`: `outboxService.record("order.created", ...)` убран (событие не публикуется) | `OrderTxHelper.java:111` | `OrderControllerIntegrationTest.createOrder_returns201_persistsOrderAndSagaState`:85 (`outbox hasSize(1)` → 0). Статусы CONFIRMED/COMPLETED зелёные — точечность | **KILLED** (1/1) |
+| M3.5b-M2 | `OrderTxHelper.confirmOrder`: `order.setStatus(ORDER_CONFIRMED)` убран (order остаётся CREATED) | `OrderTxHelper.java:108` | `OrderControllerIntegrationTest...`:76 (`order.getStatus() == CONFIRMED` → CREATED). Outbox-ассерт зелёный — точечность | **KILLED** (1/1) |
+| M3.5b-M3 | `OrderService.createOrder`: `txHelper.confirmOrder(...)` убран (нет перехода в CONFIRMED) | `OrderService.java:45` | `OrderControllerIntegrationTest...`:76 (order CREATED, не CONFIRMED — первая проверка после ответа) | **KILLED** (1/1) |
+
+**Итог M3.5b:** GREEN 21/21 → M1 → RED 1 → откат → M2 → RED 1 → откат → M3 → RED 1 → откат → GREEN 21/21. Все три мутации KILLED (точечно). ТЗ 6.2 шаг 4 закрыт. Happy path end-to-end: заказ → каталог → резерв → `CONFIRMED` + outbox `order.created`.
+
+**Тестов в order:** 21 → 21 (переписаны существующие, новых нет).

@@ -42,7 +42,8 @@ public class OrderService {
         try {
             InventoryClient.ReserveResult reserved = inventoryClient.reserve(created.orderId(), items);
             txHelper.markReserved(created.sagaId(), reserved.reserveIds());
-            return new OrderResponse(created.orderId(), OrderTxHelper.ORDER_CREATED);
+            txHelper.confirmOrder(created.sagaId(), created.orderId());
+            return new OrderResponse(created.orderId(), OrderTxHelper.ORDER_CONFIRMED);
         } catch (InventoryClient.PartialReserveException ex) {
             txHelper.markCompensating(created.sagaId(), ex.getReserveIds());
             throw ex;

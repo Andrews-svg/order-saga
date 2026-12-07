@@ -374,3 +374,25 @@
 - **Число тестов в плане ≠ факт** — я назвал 10 новых, факт 11 (3 repo, не 2). Считать по XML-сверке, не по памяти.
 
 **GAP-order-relay — инфраструктурная часть закрыта.** Использование — M3.5b (следующий шаг).
+
+## M3.5b — order: `confirmOrder` + `CONFIRMED` + `order.created` (07.12.2026)
+
+**Контекст:** ТЗ 6.2 шаг 4 — «Подтверждение». Happy path: `CREATED` → `PRODUCT_CHECKED` → `RESERVED` → **`CONFIRMED` + outbox `order.created`** → ответ клиенту `CONFIRMED` (ТЗ 375). M3.5a дал инфраструктуру relay (order умеет публиковать), M3.5b — использование.
+
+**Решение (🟢 канон ТЗ 6.2):**
+- `OrderTxHelper.confirmOrder(sagaId, orderId)` — `@Transactional`, **TX3** после `markReserved` (TX2): saga `COMPLETED` / `CONFIRM_ORDER`, order `CONFIRMED`, `outboxService.record("order.created", orderId, {orderId, status: CONFIRMED})` — **атомарно в одной транзакции** (канон outbox-паттерна ТЗ 5.6).
+- `OrderService.createOrder` — после `markReserved` → `confirmOrder` → `return new OrderResponse(orderId, ORDER_CONFIRMED)`.
+- +3 константы: `ORDER_CONFIRMED = "CONFIRMED"`, `SAGA_COMPLETED = "COMPLETED"`, `STEP_CONFIRM = "CONFIRM_ORDER"`.
+- `OrderTxHelper` инжектит `OutboxService` (тот же package — без import).
+
+**Почему TX2 и TX3 — разные транзакции (канон):**
+- Между `markReserved` (TX2) и `confirmOrder` (TX3) HTTP-вызовов нет — но падение процесса между ними оставляет сагу в `RESERVED` (order `CREATED`). Это **не баг** — это ровно сценарий recovery D (ТЗ 6.6, M3.7): recovery-задача найдёт `RESERVED` старше 5 мин и завершит.
+- Если бы `confirmOrder` был внутри TX2 (`markReserved` + `confirmOrder` в одной транзакции) — падение `confirmOrder` откатило бы `RESERVED`, и recovery-сценарий потерял бы смысл. Разделение — осознанно.
+
+**Тест:** `OrderControllerIntegrationTest.createOrder_returns201_persistsOrderAndSagaState` обновлён: ответ `CONFIRMED`, order `CONFIRMED`, saga `COMPLETED`/`CONFIRM_ORDER`, outbox `order.created` (`hasSize(1)`, `aggregateId = orderId`, `publishedAt = null` — relay не бежит в тестах, `outbox.relay.enabled=false`). +import `OutboxEvent`/`OutboxEventRepository` + field + `outboxRepository.deleteAll()` в `@BeforeEach`.
+
+**Факт:** 21/21 GREEN. 3 мутации (M3.5b-M1/M2/M3) — все KILLED (1/1 каждый, точечно). Детали — mutation-report.
+
+**Урок (в errors-log):** `.Replace()` с CRLF-строкой снова не сработал на LF-файле (`OrderTxHelper` — LF). Вставка метода — через `ReadAllLines` + `Insert` по индексу. Правило «строки с CRLF для `.Replace` → использовать `ReadAllLines`» подтверждено повторно.
+
+**ТЗ 6.2 шаг 4 — закрыт. Happy path end-to-end работает.** Следующий — M3.6 (компенсация B полностью: consumer `inventory.release.command` → `inventory.released` → `COMPENSATED`).

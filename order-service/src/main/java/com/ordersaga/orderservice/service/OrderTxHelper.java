@@ -29,17 +29,23 @@ public class OrderTxHelper {
     static final String STEP_CREATE_ORDER = "CREATE_ORDER";
     static final String STEP_CHECK_CATALOG = "CHECK_CATALOG";
     static final String STEP_RESERVE = "RESERVE";
+    static final String ORDER_CONFIRMED = "CONFIRMED";
+    static final String SAGA_COMPLETED = "COMPLETED";
+    static final String STEP_CONFIRM = "CONFIRM_ORDER";
 
     private final OrderRepository orderRepository;
     private final SagaStateRepository sagaStateRepository;
     private final ObjectMapper objectMapper;
+    private final OutboxService outboxService;
 
     public OrderTxHelper(OrderRepository orderRepository,
                          SagaStateRepository sagaStateRepository,
-                         ObjectMapper objectMapper) {
+                         ObjectMapper objectMapper,
+                         OutboxService outboxService) {
         this.orderRepository = orderRepository;
         this.sagaStateRepository = sagaStateRepository;
         this.objectMapper = objectMapper;
+        this.outboxService = outboxService;
     }
 
     @Transactional
@@ -89,6 +95,21 @@ public class OrderTxHelper {
         saga.setCurrentStep(STEP_RESERVE);
         saga.setPayload(toJson(Map.of("reserveIds", reserveIds)));
         sagaStateRepository.save(saga);
+    }
+
+    @Transactional
+    public void confirmOrder(UUID sagaId, UUID orderId) {
+        SagaState saga = sagaStateRepository.findById(sagaId).orElseThrow();
+        saga.setStatus(SAGA_COMPLETED);
+        saga.setCurrentStep(STEP_CONFIRM);
+        sagaStateRepository.save(saga);
+
+        Order order = orderRepository.findById(orderId).orElseThrow();
+        order.setStatus(ORDER_CONFIRMED);
+        orderRepository.save(order);
+
+        outboxService.record("order.created", orderId,
+                Map.of("orderId", orderId, "status", ORDER_CONFIRMED));
     }
 
     @Transactional
