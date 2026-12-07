@@ -173,3 +173,17 @@
 **Уроки (в errors-log):**
 - JSONB при roundtrip нормализует payload (whitespace + порядок ключей) — сравнение строкой запрещено, только `JsonNode`.
 - `ObjectMapper.readTree` бросает checked `JsonProcessingException` — метод обязан `throws Exception`.
+
+## M3.5a — order: outbox-relay инфраструктура (07.12.2026)
+
+Закрытие GAP-order-relay: order получил outbox-relay-инфраструктуру (копия проверенного паттерна inventory после A). Использование relay (`order.created` при `CONFIRMED`) — M3.5b.
+
+| # | Мутация | Файл:строка | Поймали тесты | Статус |
+|---|---|---|---|---|
+| M3.5a-M1 | `OutboxRelay.publishPending`: `repository.findByPublishedAtIsNullOrderByCreatedAtAsc()` → `repository.findAll()` | `OutboxRelay.java:32` | **4 RED из 4 unit:** `OutboxRelayUnitTest.publishPending_skipsFailedAndContinues_whenSendThrows`:80 (WantedButNotInvoked), `sendsToKafkaAndMarksPublished`:60 (WantedButNotInvoked), `keepsUnpublished_whenSendFutureFails` (UnnecessaryStubbing), `noop_whenNoUnpublished` (UnnecessaryStubbing) | **KILLED** (4/4) |
+| M3.5a-M2 | `OutboxEventTxHelper.markPublished`: `event.setPublishedAt(OffsetDateTime.now())` убран | `OutboxEventTxHelper.java:23` | **3 RED:** `OutboxRelayIntegrationTest.publishPending_marksUnpublishedAsPublished`:58, `publishPending_skipsAlreadyPublished`:71, `OutboxRelayKafkaIntegrationTest.publishPending_sendsRealMessageToKafka_andMarksPublished`:73 | **KILLED** (3/3) |
+| M3.5a-M3 | `OutboxRelay.publishOne`: `txHelper.markPublished(event.getId())` добавлен в outer catch (at-most-once, тихая потеря) | `OutboxRelay.java:49` | **2 RED:** `OutboxRelayUnitTest.publishPending_skipsFailedAndContinues_whenSendThrows`:79 (NeverWantedButInvoked), `publishPending_keepsUnpublished_whenSendFutureFails`:95 (NeverWantedButInvoked) | **KILLED** (2/2) |
+
+**Итог M3.5a:** GREEN 21/21 → M1 → RED 4 → откат → M2 → RED 3 → откат → M3 → RED 2 → откат → GREEN 21/21. Все три мутации KILLED. GAP-order-relay закрыт (инфраструктурная часть).
+
+**Тестов в order:** 10 → 21 (+11: 3 repo, 4 unit, 3 integration, 1 Kafka).

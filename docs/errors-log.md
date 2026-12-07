@@ -82,3 +82,10 @@
 |---|---|---|
 | 06.12.2026 | `OutboxRelayKafkaIntegrationTest`: `assertThat(record.value()).isEqualTo(payload)` — RED. `OutboxIntegrationTest`: `contains("\"reservedQuantity\":30")` — RED. Причина общая: `payload JSONB` при roundtrip через PostgreSQL нормализуется (пробел после `:`, порядок ключей по длине+алфавиту). Багов в коде нет | **Сравнение JSONB-полей со строкой «байт в байт» запрещено.** JSONB нормализует whitespace + порядок ключей. Сравнивать через парсинг: `new ObjectMapper().readTree(a).isEqualTo(readTree(b))` или `get("field").asInt()`. Потребители Kafka парсят JSON — нормализация для них эквивалентна |
 | 06.12.2026 | `compileTestJava` RED: `ObjectMapper.readTree` — `unreported exception JsonProcessingException; must be caught or declared`. Добавил `readTree`, но `throws Exception` — не везде (в `OutboxRelayKafkaIntegrationTest` забыл, в `OutboxIntegrationTest` — добавил) | `ObjectMapper.readTree` / `writeValueAsString` бросают checked `JsonProcessingException`. Метод теста обязан `throws Exception` (или обёртка try/catch). Правило: **мутация должна компилироваться** + **правка в нескольких файлах — проверять КАЖДЫЙ** |
+
+## M3.5a — уроки outbox-relay в order (07.12.2026)
+
+| Дата | Ситуация | Урок |
+|---|---|---|
+| 07.12.2026 | `WriteAllText` в `order-service/src/test/.../service/OutboxRelayUnitTest.java` → `DirectoryNotFoundException`. В order тестовая подпапка `service` не существовала (в inventory была — копировал паттерн, но не структуру) | Перед `[System.IO.File]::WriteAllText` — проверять/создавать директорию: `if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force }`. Паттерн из inventory ≠ структура order |
+| 07.12.2026 | В плане M3.5a назвал «10 новых тестов» (3 repo — ошибся, на самом деле 3, арифметика: 3+4+3+1=11). XML-сверка показала `TOTAL = 21` (10 старых + 11 новых) | Число тестов — **по XML-сверке**, не по памяти и не по ручному счёту в плане. План — гипотеза, XML — факт |

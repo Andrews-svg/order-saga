@@ -21,7 +21,7 @@
 | # | GAP | Источник |
 |---|---|---|
 | GAP-inv-consumer | inventory: нет Kafka-consumer `inventory.release.command` (ТЗ 6.4 шаг 5). Блокер M3.6 | ТЗ 6.4 |
-| GAP-order-relay | order: нет outbox-relay (`order.created`, `inventory.release.command` → Kafka). Блокер M3.5/M3.6 | ТЗ 6.4 шаг 4 |
+| GAP-order-relay | order: **инфраструктурная часть закрыта** (M3.5a — OutboxService/Relay/Scheduler/TxHelper + 11 тестов + 3 мутации KILLED). **Осталось:** использование — `confirmOrder` + `CONFIRMED` + `order.created` (M3.5b) | ТЗ 6.4 шаг 4 |
 
 ## P2 — post-MVP
 

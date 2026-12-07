@@ -336,3 +336,41 @@
 **Мутации:** M3.4.5-M1/M2/M3 — все **KILLED** (4/2/3 RED соответственно). Детали — mutation-report.
 
 **Долг `outbox-model` (P1) — закрыт.** Inventory — образец outbox-модели для order M3.5 (GAP-order-relay).
+
+## M3.5a — order: outbox-relay инфраструктура (07.12.2026)
+
+**Контекст:** долг `GAP-order-relay` (P1) — в order нет outbox-relay, `order.created` не публикуется. Inventory-relay готов после M3.4.5 (outbox-model A), паттерн проверен. M3.5 разделён на два подшага по правилу квоты (длинная сессия дня 24):
+- **M3.5a** — инфраструктура relay в order (order **умеет** публиковать outbox).
+- **M3.5b** — использование (`confirmOrder` + `CONFIRMED` + `order.created`) — следующий шаг.
+
+**Что сделано в M3.5a (14 файлов):**
+
+Инфра (5):
+- `order-service/build.gradle.kts`: +`spring-kafka`, +`spring-kafka-test`, +`testcontainers:kafka:1.21.4`, +`systemProperty("testcontainers.pull.timeout", "600")`. WireMock (product+inventory) сохранён — Kafka добавлен, не заменяет.
+- `application.properties`: +`spring.kafka.bootstrap-servers=${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}`, +`outbox.relay.enabled=true`, +`outbox.relay.delay-ms=5000`, +`outbox.relay.initial-delay-ms=0`.
+- `application-test.properties`: +`outbox.relay.enabled=false` (relay в тестах не бежит сам, вызываем вручную).
+- `Application.java`: +`@EnableScheduling` (для `@Scheduled` relay).
+- `docker-compose.yml` order-секция: +`SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092`, +`kafka: condition: service_healthy` в `depends_on`.
+
+Классы (4, копия inventory после A с заменой package):
+- `OutboxService.record` — `UUID.randomUUID()`, JSON-сериализация.
+- `OutboxEventTxHelper.markPublished(UUID)` — `@Transactional`, `published_at = now()`.
+- `OutboxRelay.publishPending` — `findByPublishedAtIsNull...`, Kafka send, `markPublished`, FAILED-ветки нет.
+- `OutboxRelayScheduler` — `@ConditionalOnProperty(matchIfMissing=true)` + `@Scheduled` (SRP, B от 06.12).
+
+Тесты (5 новых файлов, 11 тестов):
+- `AbstractKafkaIntegrationTest` — extends order `AbstractIntegrationTest` + `ConfluentKafkaContainer` singleton.
+- `OutboxEventRepositoryIntegrationTest` — 3 теста (contextLoads, saveAndFindUnpublished, publishedEvent_notReturned).
+- `OutboxRelayUnitTest` — 4 теста (mock repo + txHelper + KafkaTemplate).
+- `OutboxRelayIntegrationTest` — 3 теста (real Postgres + `@MockitoBean KafkaTemplate`).
+- `OutboxRelayKafkaIntegrationTest` — 1 тест (real Postgres + real Kafka).
+
+**Не трогали в M3.5a (граница):** `OrderService`, `OrderTxHelper`, `OrderControllerIntegrationTest` — `confirmOrder` и переход в `CONFIRMED` — M3.5b.
+
+**Факт:** 21/21 GREEN (10 старых + 11 новых). 3 мутации (M3.5a-M1/M2/M3) — все KILLED (4/3/2 RED). Детали — mutation-report.
+
+**Уроки:**
+- **Директория тестов не создана** — `DirectoryNotFoundException` при `WriteAllText` в `order-service/src/test/.../service/`. В order не было подпапки `service` в тестах (в inventory была). Правило: перед `WriteAllText` — `New-Item -ItemType Directory -Force`.
+- **Число тестов в плане ≠ факт** — я назвал 10 новых, факт 11 (3 repo, не 2). Считать по XML-сверке, не по памяти.
+
+**GAP-order-relay — инфраструктурная часть закрыта.** Использование — M3.5b (следующий шаг).
