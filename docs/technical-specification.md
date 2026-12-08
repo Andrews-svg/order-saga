@@ -292,6 +292,8 @@ INSERT INTO reserves (...) ON CONFLICT (id) DO NOTHING.
 
 Ключ: orderId.
 
+**`aggregate_id` в outbox (уточнение 08.12.2026):** `aggregate_id` в таблице `outbox` **обоих** сервисов = `orderId` (агрегат — заказ, не продукт). Kafka-ключ также `orderId` (см. выше) — события одной саги идут в одну партицию, порядок сохраняется. В inventory исторически `aggregate_id = productId` — GAP, чинится в M3.5c-2.
+
 Партиции: 3.
 
 Формат: JSON, UTF-8.
@@ -329,10 +331,13 @@ order.created: { "customerId": "uuid", "totalAmount": 123.45, "items": [...] }
 order.cancelled: { "reason": "inventory_unavailable" }
 
 inventory.release.command: { "reserveIds": ["uuid"], "reason": "saga_compensation" }
-**`sagaId` в конверте (уточнение 08.12.2026):** обязателен для событий order-service (`order.created`, `order.cancelled`) — order владеет сагой. Для событий inventory-service (`inventory.reserved`, `inventory.released`) поле `sagaId` **отсутствует** — inventory не участник саги, только исполнитель резерва; связь с сагой — через `orderId` (есть в конверте и в `reserves`). Это уточнение, не отмена: конверт един, различие только в заполнении поля.
 
 
 inventory.released: { "reserveIds": ["uuid"], "releasedAt": "..." }
+
+inventory.reserved: { "orderId": "uuid", "reserveIds": ["uuid"] }
+
+**`sagaId` в конверте (уточнение 08.12.2026):** обязателен для событий order-service (`order.created`, `order.cancelled`) — order владеет сагой. Для событий inventory-service (`inventory.reserved`, `inventory.released`) поле `sagaId` **отсутствует** — inventory не участник саги, только исполнитель резерва; связь с сагой — через `orderId` (есть в конверте и в `reserves`). Это уточнение, не отмена: конверт един, различие только в заполнении поля.
 
 
 ### 5.9. Глоссарий раздела
@@ -398,6 +403,8 @@ STARTED ──► PRODUCT_CHECKED ──► RESERVED ──► COMPLETED
 7	Уведомление	Kafka order.cancelled	—
 ```
 Частичный резерв: saga_state.payload хранит reserveIds[] → компенсация отменяет все.
+
+**Структура `saga_state.payload` (уточнение 08.12.2026):** `{ "reserveIds": ["uuid"], "correlationId": "uuid" }` — `reserveIds` для компенсации частичного резерва (шаг 5), `correlationId` для сквозной трассировки и recovery M3.7. Payload обновляется в `markReserved` (TX2) и `markCompensating` (TX2′).
 
 Ответ: 409 Conflict.
 
@@ -518,6 +525,8 @@ resilience4j_circuitbreaker_state	gauge	Деградация
 saga_compensations_total{reason}	counter	Бизнес-метрика
 ```
 Correlation ID: X-Correlation-Id → MDC → логи → Kafka → HTTP.
+
+**Механика `correlationId` (уточнение 08.12.2026):** приходит в `X-Correlation-Id` header на входе сервиса. Если header отсутствует — генерируется `UUID.randomUUID()`. Передаётся: controller → service → txHelper → outbox (поле конверта). Хранится в `saga_state.payload` (`{reserveIds, correlationId}`) — при падении процесса correlationId не теряется, recovery M3.7 продолжает трассировку. В исходящих HTTP-вызовах — `X-Correlation-Id` header. В Kafka — поле `correlationId` конверта.
 
 Логи: JSON в stdout → Loki → Grafana. Поля: timestamp, level, service, correlationId, message. 
 Единый поиск по всем сервисам по correlationId, service, level. 

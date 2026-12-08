@@ -435,3 +435,18 @@
 **Факт:** 22/22 GREEN. 3 мутации (M3.5c-1-M1/M2/M3) — все KILLED (1/1, точечно). Детали — mutation-report.
 
 **GAP-envelope-format — сторона order закрыта.** Сторона inventory (конверт + `aggregate_id = orderId`) — M3.5c-2.
+
+## Уточнения ТЗ по архитектуре: 5.7, 5.8, 7.5, 6.4 (08.12.2026)
+
+**Принцип:** все основополагающие решения по структуре и архитектуре проекта должны быть в ТЗ. Если применяем на практике — фиксируем в ТЗ, потом код по ТЗ. Вчерашняя правка `sagaId` стояла в середине списка payload 5.8 — исправлено.
+
+**Внесено четыре уточнения:**
+
+1. **ТЗ 5.7 — `aggregate_id` в outbox = `orderId`** (стр. 295). Агрегат — заказ, не продукт. Kafka-ключ тоже `orderId` — события одной саги в одну партицию, порядок сохраняется. В inventory исторически `productId` — GAP, чинится в M3.5c-2.
+2. **ТЗ 5.8 — payload `inventory.reserved` + порядок списка** (стр. 329–340). `inventory.reserved: {orderId, reserveIds}` — факт резерва. Уточнение `sagaId` перенесено в конец списка payload (не в середину).
+3. **ТЗ 7.5 — механика `correlationId`** (стр. 527). Header `X-Correlation-Id` → controller → service → txHelper → outbox; при отсутствии — `UUID.randomUUID()`; хранение в `saga_state.payload`; recovery M3.7 продолжает трассировку.
+4. **ТЗ 6.4 — структура `saga_state.payload`** (стр. 407). `{reserveIds, correlationId}` — компенсация частичного резерва + трассировка/recovery.
+
+**Пятое уточнение (processed_messages) не потребовалось:** ТЗ 4.3 уже требует таблицу «в каждой БД сервиса», SQL есть в схемах order (стр. 222) и inventory (стр. 256). GAP — код inventory, закрывается в M3.6 (уже в таблице 8.3.1, стр. 643).
+
+**Следующий шаг:** код M3.5c-2 (inventory) строго по обновлённому ТЗ — конверт без `sagaId`, `aggregate_id = orderId`, `X-Correlation-Id` в `StockController`, payload `inventory.reserved` по ТЗ 5.8.
