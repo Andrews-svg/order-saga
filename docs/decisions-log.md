@@ -450,3 +450,24 @@
 **Пятое уточнение (processed_messages) не потребовалось:** ТЗ 4.3 уже требует таблицу «в каждой БД сервиса», SQL есть в схемах order (стр. 222) и inventory (стр. 256). GAP — код inventory, закрывается в M3.6 (уже в таблице 8.3.1, стр. 643).
 
 **Следующий шаг:** код M3.5c-2 (inventory) строго по обновлённому ТЗ — конверт без `sagaId`, `aggregate_id = orderId`, `X-Correlation-Id` в `StockController`, payload `inventory.reserved` по ТЗ 5.8.
+
+## Решение C — два вида inventory-событий: батч vs per-item (08.12.2026)
+
+**Проблема:** в коде `inventory.reserved` / `inventory.released` создавались **per-item** (`aggregate_id = productId`, payload `StockResponse`). ТЗ 5.8 (после уточнения) требует для `inventory.reserved` payload `{orderId, reserveIds}` — батч-семантику (`aggregate_id = orderId`). Один eventType — две несовместимые семантики. Плюс: в ТЗ 5.7 per-item событий не было вообще — код-первый артефакт.
+
+**Рассмотрены варианты:**
+- **A:** один `eventType` `inventory.reserved`, два вида payload (per-item и батч). **Отвергнуто:** архитектурно несостоятельно — consumer не может понять семантику без разбора payload; имя события перестаёт быть контрактом.
+- **B:** убрать per-item события совсем, только батч. **Отвергнуто:** теряется domain event «остаток изменился» для single-item endpoint — это легитимная domain-сущность, не observability-костыль.
+- **C (принято):** **переименовать** per-item события: `inventory.stock.reserved` / `inventory.stock.released` (`aggregate_id = productId`, payload `StockResponse`, для observability/аналитики). Батч-события остаются `inventory.reserved` / `inventory.released` (`aggregate_id = orderId`, payload `{orderId, reserveIds}` / `{reserveIds, releasedAt}`, для саги и компенсации).
+
+**Почему C архитектурно правильнее:**
+1. **Контракт = семантика.** Имя события однозначно определяет payload и aggregate. Consumer не гадает.
+2. **DDD:** per-item резерв — domain event изменения остатка; батч-резерв — факт саги. Это разные события, не «одно с двумя формами».
+3. **Kafka-топик — публичный контракт**, расширяется явно, не «мешком с данными».
+4. **Расширяемость:** аналитика/метрики могут подписаться на `inventory.stock.*` независимо от саги.
+
+**Изменения в ТЗ:** 5.7 (две строки в таблицу топиков + уточнение «Два вида inventory-событий»), 5.8 (payload `inventory.stock.reserved`/`released`).
+
+**Изменения в коде (M3.5c-2):** `InventoryService` (single-item) → `inventory.stock.reserved`/`released` + `correlationId`; `ReserveBatchService`/`ReserveTxHelper` → батч `inventory.reserved` с `aggregate_id = orderId` в TX последнего item; `OutboxService` → конверт без `sagaId`; `StockController` → `X-Correlation-Id` header.
+
+**Атомарность батч-события:** пишется в транзакции **последнего** item батча — либо все резервы + событие, либо ничего. При partial reserve (409) событие не пишется — компенсация отменит через `reserveIds` из 409-ответа.

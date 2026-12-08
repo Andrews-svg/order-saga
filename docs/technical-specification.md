@@ -308,6 +308,11 @@ Consumer groups: notification-service, inventory-service, order-service.
 | `order-saga.order.cancelled` | `order-service` | `notification-service` | `Заказ отменён` |
 | `order-saga.inventory.release.command` | `order-service` | `inventory-service` | `Команда: отменить резерв` |
 | `order-saga.inventory.released` | `inventory-service`| `order-service`| Факт: резерв отменён |
+| `order-saga.inventory.stock.reserved` | `inventory-service` | — (observability/аналитика) | Факт: остаток продукта изменён (per-item) |
+| `order-saga.inventory.stock.released` | `inventory-service` | — (observability/аналитика) | Факт: остаток продукта возвращён (per-item) |
+
+
+**Два вида inventory-событий (уточнение 08.12.2026):** `inventory.reserved` / `inventory.released` — **батч по заказу** (`aggregate_id = orderId`, payload `{orderId, reserveIds}` / `{reserveIds, releasedAt}`), для саги и компенсации. `inventory.stock.reserved` / `inventory.stock.released` — **per-item** (`aggregate_id = productId`, payload — `StockResponse`), для observability/аналитики. Разные топики, разная семантика, разные `aggregate_id`. Смешивать нельзя.
 
 ### 5.8. Формат сообщений
 Конверт:
@@ -336,6 +341,10 @@ inventory.release.command: { "reserveIds": ["uuid"], "reason": "saga_compensatio
 inventory.released: { "reserveIds": ["uuid"], "releasedAt": "..." }
 
 inventory.reserved: { "orderId": "uuid", "reserveIds": ["uuid"] }
+
+inventory.stock.reserved: { "productId": "uuid", "totalQty": int, "reservedQty": int, "availableQty": int }
+
+inventory.stock.released: { "productId": "uuid", "totalQty": int, "reservedQty": int, "availableQty": int }
 
 **`sagaId` в конверте (уточнение 08.12.2026):** обязателен для событий order-service (`order.created`, `order.cancelled`) — order владеет сагой. Для событий inventory-service (`inventory.reserved`, `inventory.released`) поле `sagaId` **отсутствует** — inventory не участник саги, только исполнитель резерва; связь с сагой — через `orderId` (есть в конверте и в `reserves`). Это уточнение, не отмена: конверт един, различие только в заполнении поля.
 
