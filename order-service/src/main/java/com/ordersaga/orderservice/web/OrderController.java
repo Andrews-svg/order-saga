@@ -8,8 +8,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/orders")
@@ -22,8 +25,13 @@ public class OrderController {
     }
 
     @PostMapping
-    public ResponseEntity<OrderResponse> create(@Valid @RequestBody OrderRequest request) {
-        OrderResponse response = orderService.createOrder(request);
+    public ResponseEntity<OrderResponse> create(
+            @Valid @RequestBody OrderRequest request,
+            @RequestHeader(value = "X-Correlation-Id", required = false) String correlationIdHeader) {
+        UUID correlationId = correlationIdHeader != null && !correlationIdHeader.isBlank()
+                ? UUID.fromString(correlationIdHeader)
+                : UUID.randomUUID();
+        OrderResponse response = orderService.createOrder(request, correlationId);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 }

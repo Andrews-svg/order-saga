@@ -24,8 +24,8 @@ public class OrderService {
         this.inventoryClient = inventoryClient;
     }
 
-    public OrderResponse createOrder(OrderRequest request) {
-        OrderTxHelper.Created created = txHelper.createOrderAndSaga(request);
+    public OrderResponse createOrder(OrderRequest request, UUID correlationId) {
+        OrderTxHelper.Created created = txHelper.createOrderAndSaga(request, correlationId);
 
         try {
             productClient.getProduct(request.items().get(0).productId());
@@ -40,12 +40,12 @@ public class OrderService {
                 .toList();
 
         try {
-            InventoryClient.ReserveResult reserved = inventoryClient.reserve(created.orderId(), items);
-            txHelper.markReserved(created.sagaId(), reserved.reserveIds());
-            txHelper.confirmOrder(created.sagaId(), created.orderId());
+            InventoryClient.ReserveResult reserved = inventoryClient.reserve(created.orderId(), items, correlationId);
+            txHelper.markReserved(created.sagaId(), reserved.reserveIds(), correlationId);
+            txHelper.confirmOrder(created.sagaId(), created.orderId(), correlationId);
             return new OrderResponse(created.orderId(), OrderTxHelper.ORDER_CONFIRMED);
         } catch (InventoryClient.PartialReserveException ex) {
-            txHelper.markCompensating(created.sagaId(), ex.getReserveIds());
+            txHelper.markCompensating(created.sagaId(), ex.getReserveIds(), correlationId);
             throw ex;
         }
     }

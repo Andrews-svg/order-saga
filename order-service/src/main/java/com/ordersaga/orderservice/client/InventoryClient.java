@@ -28,9 +28,10 @@ public class InventoryClient {
         this.objectMapper = objectMapper;
     }
 
-    public ReserveResult reserve(UUID orderId, List<Item> items) {
+    public ReserveResult reserve(UUID orderId, List<Item> items, UUID correlationId) {
         ReserveBatchResponse response = restClient.post()
                 .uri("/inventory/reserves")
+                .header("X-Correlation-Id", correlationId.toString())
                 .body(new ReserveBatchRequest(orderId, items))
                 .retrieve()
                 .onStatus(status -> status.value() == 409, (req, res) -> {

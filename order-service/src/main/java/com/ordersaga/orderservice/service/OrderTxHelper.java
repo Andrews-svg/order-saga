@@ -20,17 +20,17 @@ import java.util.UUID;
 public class OrderTxHelper {
 
     static final String ORDER_CREATED = "CREATED";
+    static final String ORDER_CONFIRMED = "CONFIRMED";
     static final String ORDER_CANCELLED = "CANCELLED";
     static final String SAGA_STARTED = "STARTED";
     static final String SAGA_PRODUCT_CHECKED = "PRODUCT_CHECKED";
     static final String SAGA_RESERVED = "RESERVED";
+    static final String SAGA_COMPLETED = "COMPLETED";
     static final String SAGA_COMPENSATING = "COMPENSATING";
     static final String SAGA_FAILED = "FAILED";
     static final String STEP_CREATE_ORDER = "CREATE_ORDER";
     static final String STEP_CHECK_CATALOG = "CHECK_CATALOG";
     static final String STEP_RESERVE = "RESERVE";
-    static final String ORDER_CONFIRMED = "CONFIRMED";
-    static final String SAGA_COMPLETED = "COMPLETED";
     static final String STEP_CONFIRM = "CONFIRM_ORDER";
 
     private final OrderRepository orderRepository;
@@ -49,7 +49,7 @@ public class OrderTxHelper {
     }
 
     @Transactional
-    public Created createOrderAndSaga(OrderRequest request) {
+    public Created createOrderAndSaga(OrderRequest request, UUID correlationId) {
         Order order = new Order();
         order.setId(UUID.randomUUID());
         order.setCustomerId(request.customerId());
@@ -74,7 +74,7 @@ public class OrderTxHelper {
         saga.setOrderId(order.getId());
         saga.setStatus(SAGA_STARTED);
         saga.setCurrentStep(STEP_CREATE_ORDER);
-        saga.setPayload("{}");
+        saga.setPayload(toJson(Map.of("correlationId", correlationId)));
         sagaStateRepository.save(saga);
 
         return new Created(order.getId(), saga.getSagaId());
@@ -89,35 +89,20 @@ public class OrderTxHelper {
     }
 
     @Transactional
-    public void markReserved(UUID sagaId, List<UUID> reserveIds) {
+    public void markReserved(UUID sagaId, List<UUID> reserveIds, UUID correlationId) {
         SagaState saga = sagaStateRepository.findById(sagaId).orElseThrow();
         saga.setStatus(SAGA_RESERVED);
         saga.setCurrentStep(STEP_RESERVE);
-        saga.setPayload(toJson(Map.of("reserveIds", reserveIds)));
+        saga.setPayload(toJson(Map.of("reserveIds", reserveIds, "correlationId", correlationId)));
         sagaStateRepository.save(saga);
     }
 
     @Transactional
-    public void confirmOrder(UUID sagaId, UUID orderId) {
-        SagaState saga = sagaStateRepository.findById(sagaId).orElseThrow();
-        saga.setStatus(SAGA_COMPLETED);
-        saga.setCurrentStep(STEP_CONFIRM);
-        sagaStateRepository.save(saga);
-
-        Order order = orderRepository.findById(orderId).orElseThrow();
-        order.setStatus(ORDER_CONFIRMED);
-        orderRepository.save(order);
-
-        outboxService.record("order.created", orderId,
-                Map.of("orderId", orderId, "status", ORDER_CONFIRMED));
-    }
-
-    @Transactional
-    public void markCompensating(UUID sagaId, List<UUID> reserveIds) {
+    public void markCompensating(UUID sagaId, List<UUID> reserveIds, UUID correlationId) {
         SagaState saga = sagaStateRepository.findById(sagaId).orElseThrow();
         saga.setStatus(SAGA_COMPENSATING);
         saga.setCurrentStep(STEP_RESERVE);
-        saga.setPayload(toJson(Map.of("reserveIds", reserveIds)));
+        saga.setPayload(toJson(Map.of("reserveIds", reserveIds, "correlationId", correlationId)));
         sagaStateRepository.save(saga);
     }
 
@@ -130,6 +115,31 @@ public class OrderTxHelper {
         Order order = orderRepository.findById(orderId).orElseThrow();
         order.setStatus(ORDER_CANCELLED);
         orderRepository.save(order);
+    }
+
+    @Transactional
+    public void confirmOrder(UUID sagaId, UUID orderId, UUID correlationId) {
+        SagaState saga = sagaStateRepository.findById(sagaId).orElseThrow();
+        saga.setStatus(SAGA_COMPLETED);
+        saga.setCurrentStep(STEP_CONFIRM);
+        sagaStateRepository.save(saga);
+
+        Order order = orderRepository.findById(orderId).orElseThrow();
+        order.setStatus(ORDER_CONFIRMED);
+        orderRepository.save(order);
+
+        List<Map<String, Object>> itemsPayload = order.getItems().stream()
+                .map(i -> Map.<String, Object>of(
+                        "productId", i.getProductId(),
+                        "qty", i.getQty(),
+                        "price", i.getPrice()))
+                .toList();
+        Map<String, Object> payload = Map.of(
+                "customerId", order.getCustomerId(),
+                "totalAmount", order.getTotalAmount(),
+                "items", itemsPayload);
+
+        outboxService.record("order.created", orderId, sagaId, correlationId, orderId, payload);
     }
 
     private String toJson(Object value) {

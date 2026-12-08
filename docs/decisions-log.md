@@ -408,3 +408,30 @@
 **Что вскрылось при проверке фактом (ТЗ 5.8):** M3.5b публикует голый payload, без конверта (messageId/correlationId/sagaId/version/timestamp). Это GAP соответствия ТЗ 5.8. Добавлен подшаг **M3.5c** (конверт) — до M3.6, чтобы новые события M3.6 сразу писались в правильном формате. Плюс ТЗ 4.3 требует `processed_messages` **в каждой БД сервиса** — у inventory её нет, включено в M3.6.
 
 **Счёт прогресса:** впредь только по разделам/шагам ТЗ. Метки M3.x — только для коммитов и планирования, в отчётах о прогрессе — ТЗ 6.x.
+
+## M3.5c-1 — конверт сообщения ТЗ 5.8, сторона order (08.12.2026)
+
+**Контекст:** долг `GAP-envelope-format` — outbox-события публиковались как «голый payload», без конверта ТЗ 5.8. M3.5b публиковал `{orderId, status}` вместо `{customerId, totalAmount, items}`. GAP блокировал M3.6 (consumer'ы), 6.6 (recovery), M5 (observability).
+
+**Решение C (🟢 канон ТЗ 5.8, с уточнением):**
+- **Единый конверт** для всех outbox-событий: `messageId`, `correlationId`, `sagaId`, `orderId`, `eventType`, `version`, `timestamp`, `payload`.
+- **`sagaId` — только в order-событиях** (`order.created`, `order.cancelled`). Для inventory-событий (`inventory.reserved`, `inventory.released`) поле **отсутствует** — inventory не участник саги, только исполнитель резерва; связь с сагой — через `orderId`. Уточнение ТЗ 5.8 внесено (см. ниже).
+- **`aggregate_id` = `orderId`** (ТЗ 5.7: «Ключ: orderId»). В order уже так; в inventory — чинится в M3.5c-2 (сейчас `productId` — ломает партиционирование).
+- **`correlationId` сквозной:** `X-Correlation-Id` header из controller (или `UUID.randomUUID()`, если не пришёл) → `OrderService` → `OrderTxHelper` → outbox. Сохраняется в `saga_state.payload` как `{reserveIds, correlationId}` — для recovery M3.7 (без миграции, payload — JSONB).
+
+**Альтернативы (отвергнуты):**
+- **A:** передавать `sagaId` в контракт `POST /inventory/reserves` — расширение ТЗ 5.4/6.4 (там этого поля нет). Отвергнуто: расширение контракта ради поля, которое inventory не использует.
+- **B:** `sagaId` везде, `null` для inventory — расхождение семантики (поле есть, но всегда null). Отвергнуто: null-поле хуже отсутствия — неоднозначность.
+
+**Структура кода (order):**
+- `OutboxService.Envelope` (record) + `record(eventType, aggregateId, sagaId, correlationId, orderId, payload)`.
+- `OrderTxHelper`: 4 метода с `correlationId` (`createOrderAndSaga`, `markReserved`, `markCompensating`, `confirmOrder`); `saga_state.payload` несёт `correlationId`.
+- `confirmOrder`: payload `order.created` по ТЗ 5.8 (`{customerId, totalAmount, items}`); outbox `record` с конвертом.
+- `OrderController`: `@RequestHeader(value="X-Correlation-Id", required=false)`, парсинг/генерация.
+- `InventoryClient.reserve`: +`correlationId` параметр, `.header("X-Correlation-Id", ...)`.
+
+**Тест:** `createOrder_returns201_..._andPublishesEnvelope` — 9 ассертов конверта + 4 payload + `INVENTORY_SERVICE.verify` с header. +`createOrder_withoutCorrelationHeader_generatesOne` — генерация при отсутствии header.
+
+**Факт:** 22/22 GREEN. 3 мутации (M3.5c-1-M1/M2/M3) — все KILLED (1/1, точечно). Детали — mutation-report.
+
+**GAP-envelope-format — сторона order закрыта.** Сторона inventory (конверт + `aggregate_id = orderId`) — M3.5c-2.

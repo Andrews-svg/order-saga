@@ -201,3 +201,19 @@
 **Итог M3.5b:** GREEN 21/21 → M1 → RED 1 → откат → M2 → RED 1 → откат → M3 → RED 1 → откат → GREEN 21/21. Все три мутации KILLED (точечно). ТЗ 6.2 шаг 4 закрыт. Happy path end-to-end: заказ → каталог → резерв → `CONFIRMED` + outbox `order.created`.
 
 **Тестов в order:** 21 → 21 (переписаны существующие, новых нет).
+
+## M3.5c-1 — order: конверт сообщения по ТЗ 5.8 (08.12.2026)
+
+Закрытие GAP-envelope-format, сторона order. `OutboxService.record` принимает конверт (`messageId`, `correlationId`, `sagaId`, `orderId`, `eventType`, `version`, `timestamp`, `payload`). Payload `order.created` — по ТЗ 5.8 (`{customerId, totalAmount, items}`). `correlationId` — сквозной: `X-Correlation-Id` из controller → `OrderService` → `OrderTxHelper` → outbox; сохраняется в `saga_state.payload` для recovery. `InventoryClient` передаёт `X-Correlation-Id` в header.
+
+| # | Мутация | Файл:строка | Поймали тесты | Статус |
+|---|---|---|---|---|
+| M3.5c-1-M1 | `OrderTxHelper.confirmOrder`: `correlationId` → `null` в `outboxService.record` | `OrderTxHelper.java:142` | `OrderControllerIntegrationTest.createOrder_returns201_..._andPublishesEnvelope`:106 (`envelope.correlationId == expected`) | **KILLED** (1/1) |
+| M3.5c-1-M2 | `OrderTxHelper.confirmOrder`: payload → `{orderId, status}` вместо ТЗ 5.8 `{customerId, totalAmount, items}` | `OrderTxHelper.java:137` | `OrderControllerIntegrationTest...`:113 (NPE — `payload.get("customerId")` null) | **KILLED** (1/1) |
+| M3.5c-1-M3 | `InventoryClient.reserve`: `.header("X-Correlation-Id", ...)` убран | `InventoryClient.java:34` | `OrderControllerIntegrationTest...`:119 (`INVENTORY_SERVICE.verify` с header → VerificationException) | **KILLED** (1/1) |
+
+**Итог M3.5c-1:** GREEN 22/22 → M1 → RED 1 → откат → M2 → RED 1 → откат → M3 → RED 1 → откат → GREEN 22/22. Все три мутации KILLED (точечно).
+
+**Тестов в order:** 21 → 22 (+1: `createOrder_withoutCorrelationHeader_generatesOne`).
+
+**GAP-envelope-format — сторона order закрыта.** Сторона inventory (конверт + `aggregate_id = orderId`) — M3.5c-2.

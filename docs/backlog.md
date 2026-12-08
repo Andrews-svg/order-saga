@@ -20,7 +20,7 @@
 
 | # | GAP | Источник |
 |---|---|---|
-| GAP-envelope-format | order + inventory: outbox payload — **голый payload, без конверта ТЗ 5.8** (messageId, correlationId, sagaId, orderId, eventType, version, timestamp, payload). Также payload `order.created` не по ТЗ 5.8 (`{orderId, status}` вместо `{customerId, totalAmount, items}`). Закроет подшаг **M3.5c** | ТЗ 5.8 |
+| GAP-envelope-format | **Сторона order закрыта** (M3.5c-1, 08.12.2026): конверт ТЗ 5.8 + payload `order.created` по ТЗ + сквозной correlationId. **Осталось:** сторона inventory (M3.5c-2) — конверт без `sagaId` + `aggregate_id = orderId` (сейчас `productId`) + `X-Correlation-Id` из `StockController` | ТЗ 5.8, 5.7 |
 | GAP-inv-consumer | inventory: нет Kafka-consumer `inventory.release.command` (ТЗ 6.4 шаг 5). Блокер M3.6 | ТЗ 6.4 |
 
 ## P2 — post-MVP

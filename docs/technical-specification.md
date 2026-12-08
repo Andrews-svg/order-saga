@@ -329,6 +329,8 @@ order.created: { "customerId": "uuid", "totalAmount": 123.45, "items": [...] }
 order.cancelled: { "reason": "inventory_unavailable" }
 
 inventory.release.command: { "reserveIds": ["uuid"], "reason": "saga_compensation" }
+**`sagaId` в конверте (уточнение 08.12.2026):** обязателен для событий order-service (`order.created`, `order.cancelled`) — order владеет сагой. Для событий inventory-service (`inventory.reserved`, `inventory.released`) поле `sagaId` **отсутствует** — inventory не участник саги, только исполнитель резерва; связь с сагой — через `orderId` (есть в конверте и в `reserves`). Это уточнение, не отмена: конверт един, различие только в заполнении поля.
+
 
 inventory.released: { "reserveIds": ["uuid"], "releasedAt": "..." }
 
