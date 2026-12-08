@@ -471,3 +471,15 @@
 **Изменения в коде (M3.5c-2):** `InventoryService` (single-item) → `inventory.stock.reserved`/`released` + `correlationId`; `ReserveBatchService`/`ReserveTxHelper` → батч `inventory.reserved` с `aggregate_id = orderId` в TX последнего item; `OutboxService` → конверт без `sagaId`; `StockController` → `X-Correlation-Id` header.
 
 **Атомарность батч-события:** пишется в транзакции **последнего** item батча — либо все резервы + событие, либо ничего. При partial reserve (409) событие не пишется — компенсация отменит через `reserveIds` из 409-ответа.
+
+## Решение A — `orderId` в конверте: nullable для per-item (08.12.2026)
+
+**Проблема:** per-item события `inventory.stock.reserved` / `inventory.stock.released` не привязаны к заказу (single-item endpoint, observability). Поле `orderId` в конверте ТЗ 5.8 — что писать?
+
+**Варианты:**
+- **A (принято):** `orderId` в конверте **nullable** — значение для order-событий и батч inventory, `null` для per-item. Конверт един (7 полей).
+- **B (отвергнуто):** убрать `orderId` из конверта per-item — два разных конверта (6 и 7 полей).
+
+**Почему A:** конверт един — одна структура для consumer'ов, парсеров, эволюции. `null` в JSON — явное «не привязано к заказу», не двусмысленность. B плодит два контракта — хуже для поддержки.
+
+**Изменение в ТЗ:** 5.8 — уточнение `orderId` (стр. 352).

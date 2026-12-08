@@ -349,6 +349,8 @@ inventory.stock.released: { "productId": "uuid", "totalQty": int, "reservedQty":
 **`sagaId` в конверте (уточнение 08.12.2026):** обязателен для событий order-service (`order.created`, `order.cancelled`) — order владеет сагой. Для событий inventory-service (`inventory.reserved`, `inventory.released`) поле `sagaId` **отсутствует** — inventory не участник саги, только исполнитель резерва; связь с сагой — через `orderId` (есть в конверте и в `reserves`). Это уточнение, не отмена: конверт един, различие только в заполнении поля.
 
 
+**`orderId` в конверте (уточнение 08.12.2026):** обязателен для событий order-service (`order.created`, `order.cancelled`) и батч-событий inventory-service (`inventory.reserved`, `inventory.released`) — связь с заказом/сагой. Для per-item событий `inventory.stock.reserved` / `inventory.stock.released` поле `orderId` присутствует в конверте, но **`null`** — остаток продукта изменён вне контекста заказа (single-item endpoint, observability). Конверт един (7 полей), различие только в заполнении `orderId`: значение для order/батч, `null` для per-item.
+
 ### 5.9. Глоссарий раздела
 Outbox — таблица для атомарной записи события вместе с бизнес-изменением.
 
