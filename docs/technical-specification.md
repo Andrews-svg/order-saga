@@ -649,8 +649,8 @@ M7 — MVP closed: чек-лист раздела 10, тег v0.1.0-mvp.
 | M3.4.3 | InventoryClient + RESERVED/COMPENSATING | 6.4 шаг 3 | ✅ |
 | M3.4.4 | Парсинг 409-тела | 6.4 шаг 3 | ✅ |
 | M3.5a | Outbox-relay инфраструктура | 5.6 | ✅ |
-| M3.5b | confirmOrder + CONFIRMED + order.created | 6.2 шаг 4 | ✅ (GAP формата 5.8) |
-| M3.5c | Конверт сообщения по ТЗ 5.8 (messageId, correlationId, sagaId, version, timestamp, payload) | 5.8 | ⬜ |
+| M3.5b | confirmOrder + CONFIRMED + order.created | 6.2 шаг 4 | ✅ |
+| M3.5c | Конверт сообщения по ТЗ 5.8 (messageId, correlationId, sagaId, orderId, eventType, version, timestamp, payload). `sagaId` — только order; `orderId` nullable для per-item (A). Два вида inventory-событий (C). `X-Correlation-Id` сквозной. M3.5c-1 (order) + M3.5c-2 (inventory) | 5.7, 5.8, 7.5 | ✅ |
 | M3.6 | Компенсация B шаги 4–6: consumer'ы + processed_messages в inventory + order.cancelled | 6.4 шаги 4–6, 6.7, 4.3 | ⬜ |
 | M3.7 | Recovery RESERVED > 5 мин | 6.6 | ⬜ |
 | M3.8 | Resilience4j + тест сценария 6.5 | 6.5, 6.8 | ⬜ |
