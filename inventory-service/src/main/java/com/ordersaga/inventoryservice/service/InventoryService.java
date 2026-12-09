@@ -13,8 +13,8 @@ import java.util.UUID;
 @Service
 public class InventoryService {
 
-    static final String EVENT_RESERVED = "inventory.reserved";
-    static final String EVENT_RELEASED = "inventory.released";
+    static final String EVENT_STOCK_RESERVED = "inventory.stock.reserved";
+    static final String EVENT_STOCK_RELEASED = "inventory.stock.released";
 
     private final InventoryRepository repository;
     private final OutboxService outbox;
@@ -44,7 +44,7 @@ public class InventoryService {
     }
 
     @Transactional
-    public StockResponse reserve(UUID productId, int quantity) {
+    public StockResponse reserve(UUID productId, int quantity, UUID correlationId) {
         int updated = repository.reserve(productId, quantity);
         if (updated == 0) {
             Inventory inv = repository.findById(productId)
@@ -54,12 +54,12 @@ public class InventoryService {
         Inventory inventory = repository.findById(productId)
                 .orElseThrow(() -> new StockNotFoundException(productId));
         StockResponse response = toResponse(inventory);
-        outbox.record(EVENT_RESERVED, productId, response);
+        outbox.record(EVENT_STOCK_RESERVED, productId, correlationId, null, response);
         return response;
     }
 
     @Transactional
-    public StockResponse release(UUID productId, int quantity) {
+    public StockResponse release(UUID productId, int quantity, UUID correlationId) {
         int updated = repository.release(productId, quantity);
         if (updated == 0) {
             Inventory inventory = repository.findById(productId)
@@ -72,7 +72,7 @@ public class InventoryService {
         Inventory inventory = repository.findById(productId)
                 .orElseThrow(() -> new StockNotFoundException(productId));
         StockResponse response = toResponse(inventory);
-        outbox.record(EVENT_RELEASED, productId, response);
+        outbox.record(EVENT_STOCK_RELEASED, productId, correlationId, null, response);
         return response;
     }
 

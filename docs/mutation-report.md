@@ -217,3 +217,20 @@
 **Тестов в order:** 21 → 22 (+1: `createOrder_withoutCorrelationHeader_generatesOne`).
 
 **GAP-envelope-format — сторона order закрыта.** Сторона inventory (конверт + `aggregate_id = orderId`) — M3.5c-2.
+
+## M3.5c-2 — inventory: конверт ТЗ 5.8, батч vs per-item (C), correlationId (09.12.2026)
+
+Закрытие GAP-envelope-format, сторона inventory (вторая треть). Решение C: батч-события `inventory.reserved` (`aggregate_id = orderId`, payload `{orderId, reserveIds}`, для саги) vs per-item `inventory.stock.reserved`/`released` (`aggregate_id = productId`, payload `StockResponse`, для observability). Конверт без `sagaId`, `orderId = null` для per-item. `X-Correlation-Id` на 3 эндпоинтах. Компенсация батча (C): при падении outbox после цикла резервов — `compensateRelease` всех накопленных `reserveIds`.
+
+| # | Мутация | Файл:строка | Поймали тесты | Статус |
+|---|---|---|---|---|
+| M3.5c-2-M1 | `ReserveTxHelper.recordBatchReserved`: `aggregate_id = orderId` → UUID от productId | `ReserveTxHelper.java:49` | `OutboxIntegrationTest.reserveBatch_createsSingleBatchReservedEnvelopeWithOrderId`:145 (`aggregateId == orderId`) | **KILLED** (1/1) |
+| M3.5c-2-M2 | `OutboxService.record`: `correlationId` → `null` в конверте | `OutboxService.java:28` | `OutboxIntegrationTest`:82 (per-item), `:148` (батч) — `correlationId` mismatch | **KILLED** (2/2) |
+| M3.5c-2-M3 | `StockController.parseCorrelationId`: `return null` (header игнорируется) | `StockController.java:84` | `OutboxIntegrationTest`:82, `:148` — сгенерированный ≠ expected | **KILLED** (2/2) |
+| M3.5c-2-M4 | `InventoryService.EVENT_STOCK_RESERVED`: `inventory.stock.reserved` → `inventory.reserved` (коллизия с батчем) | `InventoryService.java:16` | `OutboxIntegrationTest`:76 (per-item eventType), `:139` (батч `hasSize(1)` → 3) | **KILLED** (2/2) |
+
+**Итог M3.5c-2:** GREEN 45/45 → M1 → RED 1 → откат → M2 → RED 2 → откат → M3 → RED 2 → откат → M4 → RED 2 → откат → GREEN 45/45. Все 4 мутации KILLED.
+
+**Тестов в inventory:** 43 → 45 (+2: `reserveBatch_createsSingleBatchReservedEnvelopeWithOrderId`, `reserve_withoutCorrelationHeader_generatesOne`).
+
+**GAP-envelope-format — закрыт полностью** (order M3.5c-1 + inventory M3.5c-2).

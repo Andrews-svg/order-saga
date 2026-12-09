@@ -21,14 +21,14 @@ public class ReserveBatchService {
         this.txHelper = txHelper;
     }
 
-    public ReserveBatchResponse reserveBatch(ReserveBatchRequest request) {
+    public ReserveBatchResponse reserveBatch(ReserveBatchRequest request, UUID correlationId) {
         UUID orderId = request.orderId();
         List<UUID> reserveIds = new ArrayList<>();
         List<ReserveBatchConflictResponse.ReservedItem> reservedItems = new ArrayList<>();
 
         for (ReserveBatchRequest.Item item : request.items()) {
             try {
-                Reserve reserve = txHelper.reserveOne(orderId, item.productId(), item.qty());
+                Reserve reserve = txHelper.reserveOne(orderId, item.productId(), item.qty(), correlationId);
                 reserveIds.add(reserve.getId());
                 reservedItems.add(new ReserveBatchConflictResponse.ReservedItem(
                         reserve.getId(), reserve.getProductId(), reserve.getQty()));
@@ -36,6 +36,14 @@ public class ReserveBatchService {
                 throw new PartialReserveException(orderId, reservedItems, ex);
             }
         }
+
+        try {
+            txHelper.recordBatchReserved(orderId, List.copyOf(reserveIds), correlationId);
+        } catch (RuntimeException ex) {
+            txHelper.compensateRelease(List.copyOf(reserveIds));
+            throw ex;
+        }
+
         return new ReserveBatchResponse(orderId, reserveIds);
     }
 }

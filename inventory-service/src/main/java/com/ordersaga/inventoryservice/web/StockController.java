@@ -44,32 +44,43 @@ public class StockController {
     @PostMapping("/reserve")
     public StockResponse reserve(
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            @RequestHeader(value = "X-Correlation-Id", required = false) String correlationIdHeader,
             @Valid @RequestBody ReserveRequest request) {
+        UUID correlationId = parseCorrelationId(correlationIdHeader);
         if (idempotencyKey == null) {
-            return service.reserve(request.productId(), request.quantity());
+            return service.reserve(request.productId(), request.quantity(), correlationId);
         }
         return idempotency.execute(idempotencyKey, request, StockResponse.class,
-                () -> service.reserve(request.productId(), request.quantity()));
+                () -> service.reserve(request.productId(), request.quantity(), correlationId));
     }
 
     @PostMapping("/reserves")
-    public ReserveBatchResponse reserveBatch(@Valid @RequestBody ReserveBatchRequest request) {
-        return reserveBatchService.reserveBatch(request);
+    public ReserveBatchResponse reserveBatch(
+            @RequestHeader(value = "X-Correlation-Id", required = false) String correlationIdHeader,
+            @Valid @RequestBody ReserveBatchRequest request) {
+        UUID correlationId = parseCorrelationId(correlationIdHeader);
+        return reserveBatchService.reserveBatch(request, correlationId);
     }
 
     @PostMapping("/release")
     public StockResponse release(
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            @RequestHeader(value = "X-Correlation-Id", required = false) String correlationIdHeader,
             @Valid @RequestBody ReleaseRequest request) {
+        UUID correlationId = parseCorrelationId(correlationIdHeader);
         if (idempotencyKey == null) {
-            return service.release(request.productId(), request.quantity());
+            return service.release(request.productId(), request.quantity(), correlationId);
         }
         return idempotency.execute(idempotencyKey, request, StockResponse.class,
-                () -> service.release(request.productId(), request.quantity()));
+                () -> service.release(request.productId(), request.quantity(), correlationId));
     }
 
     @GetMapping("/{productId}")
     public StockResponse get(@PathVariable UUID productId) {
         return service.get(productId);
+    }
+
+    private UUID parseCorrelationId(String header) {
+        return header != null && !header.isBlank() ? UUID.fromString(header) : UUID.randomUUID();
     }
 }

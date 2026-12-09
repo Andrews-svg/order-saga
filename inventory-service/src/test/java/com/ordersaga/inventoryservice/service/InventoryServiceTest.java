@@ -18,6 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -44,24 +45,26 @@ class InventoryServiceTest {
     @Test
     void reserve_shouldIncreaseReserved_whenAvailableEnough() {
         UUID id = UUID.randomUUID();
+        UUID correlationId = UUID.randomUUID();
         when(repository.reserve(id, 20)).thenReturn(1);
         when(repository.findById(id)).thenReturn(Optional.of(inventory(id, 70, 30)));
 
-        StockResponse response = service.reserve(id, 20);
+        StockResponse response = service.reserve(id, 20, correlationId);
 
         assertThat(response.totalQuantity()).isEqualTo(100);
         assertThat(response.reservedQuantity()).isEqualTo(30);
         assertThat(response.availableQuantity()).isEqualTo(70);
-        verify(outbox).record(eq(InventoryService.EVENT_RESERVED), eq(id), any(StockResponse.class));
+        verify(outbox).record(eq(InventoryService.EVENT_STOCK_RESERVED), eq(id), eq(correlationId), isNull(), any(StockResponse.class));
     }
 
     @Test
     void reserve_shouldThrow_whenInsufficient() {
         UUID id = UUID.randomUUID();
+        UUID correlationId = UUID.randomUUID();
         when(repository.reserve(id, 10)).thenReturn(0);
         when(repository.findById(id)).thenReturn(Optional.of(inventory(id, 5, 95)));
 
-        assertThatThrownBy(() -> service.reserve(id, 10))
+        assertThatThrownBy(() -> service.reserve(id, 10, correlationId))
                 .isInstanceOf(InsufficientStockException.class)
                 .hasMessageContaining("available=5")
                 .hasMessageContaining("requested=10");
@@ -70,33 +73,36 @@ class InventoryServiceTest {
     @Test
     void reserve_shouldThrow_whenStockNotFound() {
         UUID id = UUID.randomUUID();
+        UUID correlationId = UUID.randomUUID();
         when(repository.reserve(id, 1)).thenReturn(0);
         when(repository.findById(id)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.reserve(id, 1))
+        assertThatThrownBy(() -> service.reserve(id, 1, correlationId))
                 .isInstanceOf(StockNotFoundException.class);
     }
 
     @Test
     void release_shouldDecreaseReserved_whenEnoughReserved() {
         UUID id = UUID.randomUUID();
+        UUID correlationId = UUID.randomUUID();
         when(repository.release(id, 20)).thenReturn(1);
         when(repository.findById(id)).thenReturn(Optional.of(inventory(id, 90, 10)));
 
-        StockResponse response = service.release(id, 20);
+        StockResponse response = service.release(id, 20, correlationId);
 
         assertThat(response.reservedQuantity()).isEqualTo(10);
         assertThat(response.availableQuantity()).isEqualTo(90);
-        verify(outbox).record(eq(InventoryService.EVENT_RELEASED), eq(id), any(StockResponse.class));
+        verify(outbox).record(eq(InventoryService.EVENT_STOCK_RELEASED), eq(id), eq(correlationId), isNull(), any(StockResponse.class));
     }
 
     @Test
     void release_shouldThrow_whenExceedsReserved() {
         UUID id = UUID.randomUUID();
+        UUID correlationId = UUID.randomUUID();
         when(repository.release(id, 10)).thenReturn(0);
         when(repository.findById(id)).thenReturn(Optional.of(inventory(id, 95, 5)));
 
-        assertThatThrownBy(() -> service.release(id, 10))
+        assertThatThrownBy(() -> service.release(id, 10, correlationId))
                 .isInstanceOf(InsufficientStockException.class)
                 .hasMessageContaining("only 5 reserved");
     }

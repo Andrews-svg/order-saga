@@ -483,3 +483,26 @@
 **Почему A:** конверт един — одна структура для consumer'ов, парсеров, эволюции. `null` в JSON — явное «не привязано к заказу», не двусмысленность. B плодит два контракта — хуже для поддержки.
 
 **Изменение в ТЗ:** 5.8 — уточнение `orderId` (стр. 352).
+
+## M3.5c-2 — конверт ТЗ 5.8, сторона inventory (09.12.2026)
+
+**Контекст:** вторая треть GAP-envelope-format. Разведка вскрыла: (а) `ReserveBatchService` (путь саги) **не писал outbox вообще** — `inventory.reserved` для батча отсутствовал; (б) per-item события `inventory.reserved`/`released` создавались с `aggregate_id = productId` и payload `StockResponse` — смешение семантик с батч-событием (решение C, 08.12); (в) `StockController` не принимал `X-Correlation-Id`.
+
+**Решение (🟢 канон ТЗ 5.7/5.8, решения C и A):**
+- **Два вида inventory-событий** (C): батч `inventory.reserved` (`aggregate_id = orderId`, payload `{orderId, reserveIds}`, для саги) vs per-item `inventory.stock.reserved`/`released` (`aggregate_id = productId`, payload `StockResponse`, для observability).
+- **Конверт без `sagaId`** (7 полей): `messageId`, `correlationId`, `orderId`, `eventType`, `version`, `timestamp`, `payload`. `orderId = null` для per-item (решение A).
+- **`X-Correlation-Id`** на `POST /inventory/reserve`, `/reserves`, `/release` — `parseCorrelationId` (парсинг/генерация).
+- **Атомарность батч-события (C):** `ReserveBatchService` — per-item TX (partial reserve), затем `recordBatchReserved` в отдельной TX; при `RuntimeException` от outbox — `compensateRelease` всех накопленных `reserveIds` (release inventory + reserve.status = RELEASED). Откат батча внутри inventory, без внешней компенсации.
+
+**Структура кода:**
+- `OutboxService`: `Envelope` (7 полей, без `sagaId`), `record(eventType, aggregateId, correlationId, orderId, payload)`.
+- `InventoryService`: per-item → `inventory.stock.reserved`/`released`, `correlationId`, `orderId = null`.
+- `ReserveTxHelper`: `+correlationId`, `+recordBatchReserved` (батч, `aggregate_id = orderId`), `+compensateRelease` (C).
+- `ReserveBatchService`: `+correlationId`, батч-событие после цикла + компенсация C в try/catch.
+- `StockController`: `X-Correlation-Id` ×3 + `parseCorrelationId`.
+
+**Тесты:** `OutboxIntegrationTest` — 5 тестов (per-item `inventory.stock.*` + envelope + `orderId = null`; батч `inventory.reserved` + `aggregateId = orderId` + `reserveIds`; без header → сгенерирован). `InventoryServiceTest` — переписан под новые сигнатуры (`reserve(productId, qty, correlationId)`, `EVENT_STOCK_*`, `isNull()` для orderId). Relay-тесты и `ReserveBatchIntegrationTest`/`StockControllerIntegrationTest` — без изменений (не зависят от envelope).
+
+**Факт:** 45/45 GREEN. 4 мутации (M3.5c-2-M1/M2/M3/M4) — все KILLED. Детали — mutation-report.
+
+**GAP-envelope-format — закрыт полностью** (order M3.5c-1 + inventory M3.5c-2).
