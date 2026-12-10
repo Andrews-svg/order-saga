@@ -27,11 +27,14 @@ public class OrderTxHelper {
     static final String SAGA_RESERVED = "RESERVED";
     static final String SAGA_COMPLETED = "COMPLETED";
     static final String SAGA_COMPENSATING = "COMPENSATING";
+    static final String SAGA_COMPENSATED = "COMPENSATED";
+    static final String EVENT_ORDER_CANCELLED = "order.cancelled";
     static final String SAGA_FAILED = "FAILED";
     static final String STEP_CREATE_ORDER = "CREATE_ORDER";
     static final String STEP_CHECK_CATALOG = "CHECK_CATALOG";
     static final String STEP_RESERVE = "RESERVE";
     static final String STEP_CONFIRM = "CONFIRM_ORDER";
+    static final String EVENT_RELEASE_COMMAND = "inventory.release.command";
 
     private final OrderRepository orderRepository;
     private final SagaStateRepository sagaStateRepository;
@@ -104,6 +107,9 @@ public class OrderTxHelper {
         saga.setCurrentStep(STEP_RESERVE);
         saga.setPayload(toJson(Map.of("reserveIds", reserveIds, "correlationId", correlationId)));
         sagaStateRepository.save(saga);
+
+        outboxService.record(EVENT_RELEASE_COMMAND, saga.getOrderId(), sagaId, correlationId, saga.getOrderId(),
+                Map.of("reserveIds", reserveIds, "reason", "saga_compensation"));
     }
 
     @Transactional
@@ -140,6 +146,20 @@ public class OrderTxHelper {
                 "items", itemsPayload);
 
         outboxService.record("order.created", orderId, sagaId, correlationId, orderId, payload);
+    }
+
+    @Transactional
+    public void markCompensated(UUID sagaId, UUID orderId, UUID correlationId) {
+        SagaState saga = sagaStateRepository.findById(sagaId).orElseThrow();
+        saga.setStatus(SAGA_COMPENSATED);
+        sagaStateRepository.save(saga);
+
+        Order order = orderRepository.findById(orderId).orElseThrow();
+        order.setStatus(ORDER_CANCELLED);
+        orderRepository.save(order);
+
+        outboxService.record(EVENT_ORDER_CANCELLED, orderId, sagaId, correlationId, orderId,
+                Map.of("reason", "inventory_unavailable"));
     }
 
     private String toJson(Object value) {

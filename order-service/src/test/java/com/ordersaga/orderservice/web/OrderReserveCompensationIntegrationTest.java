@@ -1,9 +1,13 @@
 package com.ordersaga.orderservice.web;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ordersaga.orderservice.AbstractIntegrationTest;
+import com.ordersaga.orderservice.domain.OutboxEvent;
 import com.ordersaga.orderservice.domain.Order;
 import com.ordersaga.orderservice.domain.SagaState;
 import com.ordersaga.orderservice.repository.OrderRepository;
+import com.ordersaga.orderservice.repository.OutboxEventRepository;
 import com.ordersaga.orderservice.repository.SagaStateRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,8 +39,12 @@ class OrderReserveCompensationIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     SagaStateRepository sagaStateRepository;
 
+    @Autowired
+    OutboxEventRepository outboxRepository;
+
     @BeforeEach
     void clean() {
+        outboxRepository.deleteAll();
         sagaStateRepository.deleteAll();
         orderRepository.deleteAll();
     }
@@ -56,7 +64,7 @@ class OrderReserveCompensationIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void createOrder_whenInventoryReturns409_returns409AndSagaCompensating() {
+    void createOrder_whenInventoryReturns409_returns409AndSagaCompensating() throws Exception {
         INVENTORY_SERVICE.stubFor(post(urlPathMatching("/inventory/reserves"))
                 .willReturn(aResponse().withStatus(409)
                         .withHeader("Content-Type", "application/json")
@@ -75,6 +83,14 @@ class OrderReserveCompensationIntegrationTest extends AbstractIntegrationTest {
 
         Order order = orderRepository.findById(orderId).orElseThrow();
         assertThat(order.getStatus()).isEqualTo("CREATED");
+
+        List<OutboxEvent> outbox = outboxRepository.findAll();
+        assertThat(outbox).hasSize(1);
+        assertThat(outbox.get(0).getEventType()).isEqualTo("inventory.release.command");
+        assertThat(outbox.get(0).getAggregateId()).isEqualTo(orderId);
+        JsonNode env = new ObjectMapper().readTree(outbox.get(0).getPayload());
+        assertThat(env.get("eventType").asText()).isEqualTo("inventory.release.command");
+        assertThat(env.get("payload").get("reason").asText()).isEqualTo("saga_compensation");
     }
 
     @Test

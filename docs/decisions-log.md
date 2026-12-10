@@ -506,3 +506,24 @@
 **Факт:** 45/45 GREEN. 4 мутации (M3.5c-2-M1/M2/M3/M4) — все KILLED. Детали — mutation-report.
 
 **GAP-envelope-format — закрыт полностью** (order M3.5c-1 + inventory M3.5c-2).
+
+## M3.6 — компенсация B полностью: release.command → released → COMPENSATED (10.12.2026)
+
+**Контекст:** третья треть. До этого order при 409 делал `markCompensating` и **всё** — резервы в inventory оставались `ACTIVE`, цепочки отмены не было. ТЗ 6.4 шаги 4–6 не выполнены.
+
+**Решение (🟢 канон ТЗ 6.4, 4.3, 5.8):**
+- **order `markCompensating`** пишет outbox `inventory.release.command` (`aggregate_id = orderId`, `sagaId`, `correlationId`, payload `{reserveIds, reason: saga_compensation}`) — атомарно с saga payload (ТЗ 6.4 шаг 4).
+- **inventory `ReleaseCommandConsumer`** (`@KafkaListener` на `inventory.release.command`, group `inventory-service`) → `ReleaseCommandHandler` (`@Transactional`): идемпотентность через `processed_messages` (`existsById` → skip), отмена резервов (`inventoryRepository.release` + `reserve.status = RELEASED`), outbox `inventory.released` (payload `{reserveIds, releasedAt}`, `aggregate_id = orderId`). ТЗ 6.4 шаг 5.
+- **order `InventoryReleasedConsumer`** (`@KafkaListener` на `inventory.released`, group `order-service`) → `InventoryReleasedHandler`: идемпотентность `processed_messages`, `markCompensated` (saga `COMPENSATED`, order `CANCELLED`, outbox `order.cancelled` с payload `{reason: inventory_unavailable}`). ТЗ 6.4 шаг 6.
+- **`processed_messages` в inventory** — таблицы не было (GAP ТЗ 5.4), миграция V6.
+- **`ProcessedMessage` entity + repository** — в обоих сервисах (в order таблица была с V1, entity не было).
+- **`@EnableKafka`** в обоих `Application`, consumer-properties в обоих `application.properties` (`key/value-deserializer = StringDeserializer`, `auto-offset-reset = earliest`, `group-id`).
+- **`spring.kafka.listener.auto-startup=false`** в `application-test.properties` — listener'ы в тестах не стартуют, handler вызывается напрямую (изоляция от docker Kafka).
+
+**Идемпотентность:** at-least-once (ТЗ 4.3) → повторная доставка `messageId` проверяется через `processed_messages`, handler возвращает без побочных эффектов. `processed_messages` пишется в той же транзакции, что и бизнес-изменение.
+
+**Тесты:** order +2 (`OrderReserveCompensationIntegrationTest` — assert outbox `release.command`; `InventoryReleasedHandlerIntegrationTest` — `COMPENSATED`+`CANCELLED`+`order.cancelled`, идемпотентность), inventory +2 (`ReleaseCommandHandlerIntegrationTest` — release+released+processed, идемпотентность). Итого 71.
+
+**Мутации:** T3-M1…M4b — все **KILLED** (5 фактов). Детали — mutation-report.
+
+**ТЗ 6.4 шаги 4–6 — закрыты. Компенсация B — полная.** `GAP-inv-consumer` (P1) — закрыт.

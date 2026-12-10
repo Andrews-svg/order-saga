@@ -234,3 +234,19 @@
 **Тестов в inventory:** 43 → 45 (+2: `reserveBatch_createsSingleBatchReservedEnvelopeWithOrderId`, `reserve_withoutCorrelationHeader_generatesOne`).
 
 **GAP-envelope-format — закрыт полностью** (order M3.5c-1 + inventory M3.5c-2).
+
+## M3.6 — компенсация B полностью: release.command → released → COMPENSATED (10.12.2026)
+
+Третья треть. ТЗ 6.4 шаги 4–6: order пишет `inventory.release.command` в outbox при `COMPENSATING`; inventory consumer отменяет резервы → `inventory.released` через outbox; order consumer → saga `COMPENSATED`, order `CANCELLED`, outbox `order.cancelled`. Идемпотентность — `processed_messages` в обоих сервисах (inventory V6 — таблицы не было, GAP ТЗ 5.4).
+
+| # | Мутация | Файл:строка | Поймали тесты | Статус |
+|---|---|---|---|---|
+| T3-M1 | `OrderTxHelper.markCompensating`: outbox `release.command` отключён (`if (false)`) | `OrderTxHelper.java:111` | `OrderReserveCompensationIntegrationTest.createOrder_whenInventoryReturns409_...`:88 (`outbox hasSize(1)` → 0) | **KILLED** (1/1) |
+| T3-M2 | `ReleaseCommandHandler`: `reserve.setStatus(RELEASED)` убран | `ReleaseCommandHandler.java:71` | `ReleaseCommandHandlerIntegrationTest.handle_releasesReserves_...`:72 (`status == RELEASED` → ACTIVE) | **KILLED** (1/1) |
+| T3-M3 | `InventoryReleasedHandler`: `txHelper.markCompensated` убран | `InventoryReleasedHandler.java:48` | `InventoryReleasedHandlerIntegrationTest.handle_marksSagaCompensated_...`:74 (saga не COMPENSATED), `handle_duplicateMessage`:98 (outbox пуст) | **KILLED** (2/2) |
+| T3-M4a | `ReleaseCommandHandler`: `existsById` → `false` (идемпотентность off) | `ReleaseCommandHandler.java:56` | `ReleaseCommandHandlerIntegrationTest.handle_duplicateMessage_isIdempotent` | **KILLED** (1/1) |
+| T3-M4b | `InventoryReleasedHandler`: `existsById` → `false` | `InventoryReleasedHandler.java:42` | `InventoryReleasedHandlerIntegrationTest.handle_duplicateMessage_isIdempotent` | **KILLED** (1/1) |
+
+**Итог M3.6:** GREEN 71/71 → 5 мутаций → 5 RED (по 1–2) → откаты → GREEN 71/71. Все KILLED.
+
+**Тестов:** order 22 → 24 (+2), inventory 45 → 47 (+2). Итого 71.
