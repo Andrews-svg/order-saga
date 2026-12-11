@@ -548,3 +548,22 @@
 **Мутации:** T4-M1/M2/M3 — все **KILLED** (1/2/2 RED). Детали — mutation-report.
 
 **ТЗ 6.6 — закрыт. Recovery D — полная. Компенсации: A ✅, B ✅, D ✅. Остался C (M3.8).**
+
+## Решения M3.8: retry 2× и timeout через HTTP client (11.12.2026)
+
+**Контекст:** подготовка M3.8 (Resilience4j, ТЗ 6.5/6.8). При разведке вскрыты две двусмысленности в ТЗ.
+
+**Решение 1 — retry 2× (+1 original = 3 попытки), канон 6.8.**
+- ТЗ 6.5 говорил «Retry 3×», ТЗ 6.8 — «2×, backoff 100/200ms». Расхождение.
+- Канон — **6.8** (спецификация с точными числами). «3×» из 6.5 трактуется как total attempts (2 retry + original). Формулировка 6.5 исправлена: «2× (+1 original = 3 попытки)».
+- Почему меньше retry — лучше: при outage 2 retry амплифицируют меньше, CB (50%/10) триггерится быстрее → быстрый отказ → COMPENSATING. Для саги правильно быстро компенсировать, а не долбить упавший сервис. POST reserve ретраится законно только благодаря `ON CONFLICT DO NOTHING` (ТЗ 5.4) — каждый лишний retry = лишний риск дубля при сбое между БД и ответом.
+
+**Решение 2 — timeout через HTTP client, не Resilience4j TimeLimiter.**
+- Resilience4j `TimeLimiter` **не работает с sync-методами** — только с `CompletableFuture`/`CompletionStage`. Наш оркестратор — sync `RestClient` (решение M3.3: «HTTP/1.1 для sync REST»).
+- Программные декораторы с `TimeLimiter` создавали бы новый поток на каждый вызов (`CompletableFuture.supplyAsync`) → thread-pool explosion, потеря MDC/correlationId, лишняя сложность. Архитектурно неверно.
+- Async-переписывание ломает `OrderService`/`InventoryClient`/`ProductClient`. Противоречит M3.3.
+- **Решение:** timeout — `ClientHttpRequestFactory.setReadTimeout` (канон Spring для sync REST). Resilience4j — `Retry` + `CircuitBreaker` (два из трёх механизмов). ТЗ 6.8 дополнено абзацем-уточнением.
+
+**Правки ТЗ:** 6.5 (формулировка retry), 6.8 (абзац о timeout). Обе — уточнения, не отмена. Заголовок «(Resilience4j)» в 6.8 относится к retry/CB.
+
+**Следующий шаг:** 🏗️ M3.8 — зависимости (`spring-boot-starter-aop`, `resilience4j-spring-boot3`), конфиг, `@Retry`/`@CircuitBreaker` на клиентах, HTTP timeout, обработка в `OrderService` (`CallNotPermittedException`/timeout → `markCompensating` → 503), тест сценария 6.5.

@@ -423,7 +423,7 @@ STARTED ──► PRODUCT_CHECKED ──► RESERVED ──► COMPLETED
 ```text
 #	Шаг	Действие	Состояние
 1	Резерв	timeout (2s)	—
-2	Retry	3× с backoff	—
+2   Retry   2× с backoff (+1 original = 3 попытки)    —
 3	Circuit breaker open	Быстрый отказ	saga: COMPENSATING
 4	Компенсация	outbox inventory.release.command	—
 5	Kafka ждёт	inventory вернётся → отменит	reserves: RELEASED
@@ -464,6 +464,8 @@ order → product (GET)	1s	2×, backoff 100ms	50% / 10 вызовов → open 1
 order → inventory (POST reserve)	2s	2×, backoff 200ms	50% / 10 → open 10s
 ```
 Правило: retry только на идемпотентные операции.
+
+**Реализация timeout (уточнение 11.12.2026):** timeout — через HTTP client (`ClientHttpRequestFactory.setReadTimeout`), **не** Resilience4j `TimeLimiter` — `TimeLimiter` работает только с async (`CompletableFuture`), а оркестрация у нас sync (`RestClient`, решение M3.3). Resilience4j — для `Retry` и `CircuitBreaker`. Заголовок раздела «(Resilience4j)» относится к retry/CB, не к timeout.
 
 ### 6.9. Открытые вопросы
 Idempotency-Key для POST /orders — post-MVP.
