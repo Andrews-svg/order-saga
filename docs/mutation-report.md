@@ -250,3 +250,17 @@
 **Итог M3.6:** GREEN 71/71 → 5 мутаций → 5 RED (по 1–2) → откаты → GREEN 71/71. Все KILLED.
 
 **Тестов:** order 22 → 24 (+2), inventory 45 → 47 (+2). Итого 71.
+
+## M3.7 — recovery D: stale RESERVED sagas auto-complete (11.12.2026)
+
+ТЗ 6.6, шаг 4: recovery-задача находит саги в `RESERVED` старше 5 мин и завершает (`confirmOrder` → saga `COMPLETED`, order `CONFIRMED`, outbox `order.created`). `correlationId` — из `saga.payload` (сохранён в `markReserved`). SRP: `RecoveryHandler` (логика) + `RecoveryScheduler` (`@ConditionalOnProperty` + `@Scheduled`). Идемпотентность: после `confirmOrder` сага уже `COMPLETED` → повторный тик не находит.
+
+| # | Мутация | Файл:строка | Поймали тесты | Статус |
+|---|---|---|---|---|
+| T4-M1 | `RecoveryHandler`: `cutoff = now().minusMinutes(thresholdMinutes)` → `now().plusHours(1)` (все RESERVED «состарены») | `RecoveryHandler.java:39` | `RecoveryHandlerIntegrationTest.recoverStale_skipsFreshReservedSaga`:82 (`recovered == 0` → 1) | **KILLED** (1/1) |
+| T4-M2 | `RecoveryHandler`: `txHelper.confirmOrder(...)` убран | `RecoveryHandler.java:45` | `recoverStale_completesStaleReservedSaga`:67 (saga не COMPLETED), `recoverStale_isIdempotent`:95 (outbox пуст) | **KILLED** (2/2) |
+| T4-M3 | `RecoveryHandler`: поиск по статусу `RESERVED` → `COMPLETED` (не тот статус) | `RecoveryHandler.java:40` | `recoverStale_completesStaleReservedSaga`:65 (`recovered == 1` → 0), `recoverStale_isIdempotent`:96 (outbox пуст) | **KILLED** (2/2) |
+
+**Итог M3.7:** GREEN 27/27 → 3 мутации → 3 RED → откаты → GREEN 27/27. Все KILLED.
+
+**Тестов:** order 24 → 27 (+3: completes stale, skips fresh, idempotent).

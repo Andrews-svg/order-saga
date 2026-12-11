@@ -527,3 +527,24 @@
 **Мутации:** T3-M1…M4b — все **KILLED** (5 фактов). Детали — mutation-report.
 
 **ТЗ 6.4 шаги 4–6 — закрыты. Компенсация B — полная.** `GAP-inv-consumer` (P1) — закрыт.
+
+## M3.7 — recovery D: stale RESERVED sagas (11.12.2026)
+
+**Контекст:** ТЗ 6.6 — order упал между `markReserved` (TX2) и `confirmOrder` (TX3), сага зависла в `RESERVED`. Без recovery она висит вечно: order `CREATED`, резервы `ACTIVE`, клиент не получил ответ. Recovery-задача (ТЗ 6.6 шаг 4) находит `RESERVED` старше 5 мин и завершает.
+
+**Решение (🟢 канон ТЗ 6.6):**
+- `SagaStateRepository.findByStatusAndUpdatedAtBefore(status, cutoff)` — поиск зависших.
+- **`RecoveryHandler.recoverStale()`** — логика: `cutoff = now() - thresholdMinutes` (по умолчанию 5), `findByStatusAndUpdatedAtBefore("RESERVED", cutoff)`, для каждой саги — `txHelper.confirmOrder(sagaId, orderId, correlationId)`. Ошибка одной саги логируется и **не обрывает** остальные.
+- **`correlationId`** — из `saga.payload` (сохранён в `markReserved` M3.5c-1), fallback — `UUID.randomUUID()` (не теряем трассировку при кривом payload).
+- **`RecoveryScheduler`** — `@ConditionalOnProperty(recovery.enabled, matchIfMissing=true)` + `@Scheduled(initialDelay=60s, fixedDelay=60s)`. SRP: логика отделена от расписания (паттерн `OutboxRelay`/`OutboxRelayScheduler`).
+- **Config:** `recovery.enabled`, `recovery.delay-ms=60000`, `recovery.initial-delay-ms=60000`, `recovery.threshold-minutes=5`. В тестах — `recovery.enabled=false` (scheduler не стартует, handler вызывается напрямую).
+
+**Почему `confirmOrder`, а не `markCompensated`:** ТЗ 6.6 шаг 4 — «завершает: orders: CONFIRMED, saga: COMPLETED». Recovery **завершает успехом** (резерв уже сделан, товар есть), а не компенсирует. Компенсация была бы бессмысленной тратой: отменить резерв и отменить заказ — то же, что сказать клиенту «нет товара» после того, как он был.
+
+**Идемпотентность (ТЗ 6.6, «требование к recovery: идемпотентность»):** после `confirmOrder` сага `COMPLETED` → `findByStatusAndUpdatedAtBefore("RESERVED", ...)` её больше не находит. Повторный тик — no-op. Тест `recoverStale_isIdempotent`.
+
+**Тесты:** 3 в `RecoveryHandlerIntegrationTest` — stale saga (6 мин) → COMPLETED+CONFIRMED+outbox `order.created`; fresh (1 мин) — не трогается; повторный вызов — no-op. `updated_at` состаривается через `JdbcTemplate` (native UPDATE) — `@PreUpdate` Hibernate перезаписал бы при save.
+
+**Мутации:** T4-M1/M2/M3 — все **KILLED** (1/2/2 RED). Детали — mutation-report.
+
+**ТЗ 6.6 — закрыт. Recovery D — полная. Компенсации: A ✅, B ✅, D ✅. Остался C (M3.8).**
