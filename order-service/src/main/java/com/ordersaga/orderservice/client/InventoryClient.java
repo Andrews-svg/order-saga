@@ -1,12 +1,15 @@
 package com.ordersaga.orderservice.client;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
+import io.github.resilience4j.retry.annotation.Retry;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Component;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
 import java.io.IOException;
@@ -24,10 +27,15 @@ public class InventoryClient {
     public InventoryClient(RestClient.Builder builder,
                            ObjectMapper objectMapper,
                            @Value("${inventory-service.url}") String baseUrl) {
-        this.restClient = builder.baseUrl(baseUrl).build();
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(2000);
+        factory.setReadTimeout(2000);
+        this.restClient = builder.baseUrl(baseUrl).requestFactory(factory).build();
         this.objectMapper = objectMapper;
     }
 
+    @Retry(name = "inventoryClient", fallbackMethod = "reserveFallback")
+    @CircuitBreaker(name = "inventoryClient", fallbackMethod = "reserveFallback")
     public ReserveResult reserve(UUID orderId, List<Item> items, UUID correlationId) {
         ReserveBatchResponse response = restClient.post()
                 .uri("/inventory/reserves")
@@ -61,6 +69,22 @@ public class InventoryClient {
             log.warn("cannot parse 409 conflict body for order {}, using empty reserveIds", orderId, ex);
             return new PartialReserveException(orderId, List.of());
         }
+    }
+
+    ReserveResult reserveFallback(UUID orderId, List<Item> items, UUID correlationId, Throwable ex) {
+        if (ex instanceof PartialReserveException pre) {
+            throw pre;
+        }
+        throw new InventoryUnavailableException(orderId, ex);
+    }
+
+    public static class InventoryUnavailableException extends RuntimeException {
+        private final UUID orderId;
+        public InventoryUnavailableException(UUID orderId, Throwable cause) {
+            super("inventory unavailable for order " + orderId, cause);
+            this.orderId = orderId;
+        }
+        public UUID getOrderId() { return orderId; }
     }
 
     public record Item(UUID productId, int qty) {}

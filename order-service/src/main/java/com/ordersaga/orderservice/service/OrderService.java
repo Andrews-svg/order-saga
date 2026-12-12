@@ -30,7 +30,7 @@ public class OrderService {
         try {
             productClient.getProduct(request.items().get(0).productId());
             txHelper.markProductChecked(created.sagaId());
-        } catch (ProductClient.ProductNotFoundException ex) {
+        } catch (ProductClient.ProductNotFoundException | ProductClient.ProductUnavailableException ex) {
             txHelper.markFailed(created.sagaId(), created.orderId());
             throw ex;
         }
@@ -46,6 +46,10 @@ public class OrderService {
             return new OrderResponse(created.orderId(), OrderTxHelper.ORDER_CONFIRMED);
         } catch (InventoryClient.PartialReserveException ex) {
             txHelper.markCompensating(created.sagaId(), ex.getReserveIds(), correlationId);
+            throw ex;
+        }
+        catch (InventoryClient.InventoryUnavailableException ex) {
+            txHelper.markCompensating(created.sagaId(), List.of(), correlationId);
             throw ex;
         }
     }

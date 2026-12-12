@@ -1,8 +1,11 @@
 package com.ordersaga.orderservice.client;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
+import io.github.resilience4j.retry.annotation.Retry;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -16,9 +19,14 @@ public class ProductClient {
 
     public ProductClient(RestClient.Builder builder,
                          @Value("${product-service.url}") String baseUrl) {
-        this.restClient = builder.baseUrl(baseUrl).build();
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(1000);
+        factory.setReadTimeout(1000);
+        this.restClient = builder.baseUrl(baseUrl).requestFactory(factory).build();
     }
 
+    @Retry(name = "productClient", fallbackMethod = "getProductFallback")
+    @CircuitBreaker(name = "productClient", fallbackMethod = "getProductFallback")
     public ProductInfo getProduct(UUID productId) {
         return restClient.get()
                 .uri("/products/{id}", productId)
@@ -27,6 +35,22 @@ public class ProductClient {
                     throw new ProductNotFoundException(productId);
                 })
                 .body(ProductInfo.class);
+    }
+
+    ProductInfo getProductFallback(UUID productId, Throwable ex) {
+        if (ex instanceof ProductNotFoundException pnfe) {
+            throw pnfe;
+        }
+        throw new ProductUnavailableException(productId, ex);
+    }
+
+    public static class ProductUnavailableException extends RuntimeException {
+        private final UUID productId;
+        public ProductUnavailableException(UUID productId, Throwable cause) {
+            super("product service unavailable for product " + productId, cause);
+            this.productId = productId;
+        }
+        public UUID getProductId() { return productId; }
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

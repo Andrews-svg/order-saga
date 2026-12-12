@@ -264,3 +264,19 @@
 **Итог M3.7:** GREEN 27/27 → 3 мутации → 3 RED → откаты → GREEN 27/27. Все KILLED.
 
 **Тестов:** order 24 → 27 (+3: completes stale, skips fresh, idempotent).
+
+## M3.8 — Resilience4j: retry, circuit breaker, timeout (12.12.2026)
+
+ТЗ 6.5 + 6.8. Retry (2×, backoff 100/200ms) + CircuitBreaker (50%/10→10s) через Resilience4j на `ProductClient`/`InventoryClient`. Timeout (1s/2s) — через `ClientHttpRequestFactory.setReadTimeout` (TimeLimiter не подходит для sync, решение 11.12). Fallback пробрасывает бизнес-исключения (`ProductNotFoundException`, `PartialReserveException`), оборачивает только технические в `ProductUnavailableException`/`InventoryUnavailableException` → `OrderService` → `markFailed`/`markCompensating` → 503. Тест сценария 6.5: WireMock delay 3.5s → timeout → retry → fallback → COMPENSATING → outbox `release.command`.
+
+| # | Мутация | Файл:строка | Поймали тесты | Статус |
+|---|---|---|---|---|
+| T5-M1 | `InventoryClient`: `@Retry` убран (нет повтора при timeout) | `InventoryClient.java:37` | `OrderInventoryTimeoutCompensationIntegrationTest`:83 (`verify(2)` → 1 вызов) | **KILLED** (1/1) |
+| T5-M2 | `InventoryClient.reserveFallback`: rethrow `PartialReserveException` убран (бизнес-ошибка → 503) | `InventoryClient.java:75` | `OrderReserveCompensationIntegrationTest`:75 (409→503), `:107` (reserveIds не распарсились) | **KILLED** (2/2) |
+| T5-M3 | `InventoryClient`: `setReadTimeout(2000)` → `30000` (timeout не срабатывает) | `InventoryClient.java:32` | `OrderInventoryTimeoutCompensationIntegrationTest`:69 (200 вместо 503) | **KILLED** (1/1) |
+
+**Итог M3.8:** GREEN 28/28 → 3 мутации → 3 RED → откаты → GREEN 28/28. Все KILLED.
+
+**Тестов:** order 27 → 28 (+1: сценарий 6.5).
+
+**ТЗ 6.5 — закрыт. Компенсации: A ✅, B ✅, C ✅, D ✅ — все 4. Критерий M3 (ТЗ 8.3) выполнен.**

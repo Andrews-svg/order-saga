@@ -26,4 +26,16 @@ public class GlobalExceptionHandler {
                         "orderId", ex.getOrderId().toString(),
                         "reserveIds", ex.getReserveIds()));
     }
+
+    @ExceptionHandler(ProductClient.ProductUnavailableException.class)
+    public ResponseEntity<Map<String, String>> handleProductUnavailable(ProductClient.ProductUnavailableException ex) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(Map.of("error", "product_unavailable", "message", ex.getMessage()));
+    }
+
+    @ExceptionHandler(InventoryClient.InventoryUnavailableException.class)
+    public ResponseEntity<Map<String, String>> handleInventoryUnavailable(InventoryClient.InventoryUnavailableException ex) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(Map.of("error", "inventory_unavailable", "message", ex.getMessage()));
+    }
 }

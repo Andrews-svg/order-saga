@@ -655,9 +655,9 @@ M7 — MVP closed: чек-лист раздела 10, тег v0.1.0-mvp.
 | M3.5c | Конверт сообщения по ТЗ 5.8 (messageId, correlationId, sagaId, orderId, eventType, version, timestamp, payload). `sagaId` — только order; `orderId` nullable для per-item (A). Два вида inventory-событий (C). `X-Correlation-Id` сквозной. M3.5c-1 (order) + M3.5c-2 (inventory) | 5.7, 5.8, 7.5 | ✅ |
 | M3.6 | Компенсация B шаги 4–6: consumer'ы + processed_messages в inventory + order.cancelled | 6.4 шаги 4–6, 6.7, 4.3 | ⬜ |
 | M3.7 | Recovery RESERVED > 5 мин | 6.6 | ✅ |
-| M3.8 | Resilience4j + тест сценария 6.5 | 6.5, 6.8 | ⬜ |
+| M3.8 | Resilience4j (retry 2×, CB 50%/10→10s) + HTTP timeout + тест сценария 6.5 | 6.5, 6.8 | ✅ |
 
-**Критерий закрытия M3 (8.3):** «все 4 сценария компенсации покрыты» — 6.3 (M3.3), 6.4 (M3.2–M3.6), 6.5 (M3.6+M3.8), 6.6 (M3.7).
+**Критерий закрытия M3 (8.3):** «все 4 сценария компенсации покрыты» — 6.3 (M3.3 ✅), 6.4 (M3.2–M3.6 ✅), 6.5 (M3.6+M3.8 ✅), 6.6 (M3.7 ✅). **M3 закрыта 12.12.2026.**
 
 **6.7 «что если»** — сводная таблица, отдельного подшага не требует; покрывается: outbox (M3.5a), processed_messages (M3.6), recovery (M3.7), Resilience4j (M3.8), partial reserve (M3.4.4).
 

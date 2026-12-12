@@ -567,3 +567,22 @@
 **Правки ТЗ:** 6.5 (формулировка retry), 6.8 (абзац о timeout). Обе — уточнения, не отмена. Заголовок «(Resilience4j)» в 6.8 относится к retry/CB.
 
 **Следующий шаг:** 🏗️ M3.8 — зависимости (`spring-boot-starter-aop`, `resilience4j-spring-boot3`), конфиг, `@Retry`/`@CircuitBreaker` на клиентах, HTTP timeout, обработка в `OrderService` (`CallNotPermittedException`/timeout → `markCompensating` → 503), тест сценария 6.5.
+
+## M3.8 — Resilience4j: retry, circuit breaker, timeout (12.12.2026)
+
+**Контекст:** ТЗ 6.5 (компенсация C — inventory timeout) + 6.8 (timeout/retry/CB). До этого `OrderService` ловил только `PartialReserveException`; timeout/CB/retry-exhausted не обрабатывались → зависание или 500. Цепочка `release.command` → `released` → `COMPENSATED` уже работала (M3.6), не хватало триггера.
+
+**Решение (🟢 канон ТЗ 6.5/6.8, уточнения 11.12):**
+- **Зависимости:** `spring-boot-starter-aop`, `resilience4j-spring-boot3:2.2.0`.
+- **Retry (Resilience4j):** `productClient` 2×/100ms, `inventoryClient` 2×/200ms (2 retry + 1 original = 3 попытки). `ignore-exceptions`: `ProductNotFoundException`, `PartialReserveException` — бизнес-ошибки не ретраятся.
+- **CircuitBreaker (Resilience4j):** `productClient`/`inventoryClient` — sliding-window 10, failure-rate 50%, open 10s.
+- **Timeout (HTTP client, не TimeLimiter):** `SimpleClientHttpRequestFactory.setConnectTimeout/setReadTimeout` — product 1s, inventory 2s. Причина — в decisions 11.12: `TimeLimiter` не поддерживает sync.
+- **Fallback пробрасывает бизнес-исключения** (`ProductNotFoundException`, `PartialReserveException`), оборачивает только технические в `ProductUnavailableException`/`InventoryUnavailableException`. Без этого fallback съедал 404/409 → 503 — регресс, пойман тестами (3 RED).
+- **`OrderService`:** `catch (ProductNotFoundException | ProductUnavailableException)` → `markFailed` → 422/503; `catch (PartialReserveException)` → `markCompensating` (с reserveIds); `catch (InventoryUnavailableException)` → `markCompensating` (пустой reserveIds) → 503.
+- **`GlobalExceptionHandler`:** `ProductUnavailableException`/`InventoryUnavailableException` → 503 `*_unavailable`.
+
+**Тест сценария 6.5:** WireMock `withFixedDelay(3500)` > timeout 2s → timeout → retry (2 вызова) → fallback → `InventoryUnavailableException` → `markCompensating` → outbox `release.command` (payload `{reserveIds:[], reason: saga_compensation}`) → 503. `INVENTORY_SERVICE.verify(2, ...)` — подтверждает retry.
+
+**Мутации:** T5-M1 (`@Retry` off), T5-M2 (fallback без rethrow), T5-M3 (timeout 30s) — все **KILLED** (1/2/1 RED). Детали — mutation-report.
+
+**ТЗ 6.5 закрыт. Все 4 компенсации (A/B/C/D) покрыты. Критерий закрытия M3 (ТЗ 8.3: «4×4, все 4 сценария компенсации») — выполнен.** Веха M3 закрыта.
