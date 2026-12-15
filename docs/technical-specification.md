@@ -536,6 +536,7 @@ outbox_unpublished_count	gauge	Застрявший поллер
 kafka_consumer_lag	gauge	Отставание потребителей
 resilience4j_circuitbreaker_state	gauge	Деградация
 saga_compensations_total{reason}	counter	Бизнес-метрика
+notifications_sent_total{event_type}   counter Бизнес-метрика (notification-service, M4)
 ```
 Correlation ID: X-Correlation-Id → MDC → логи → Kafka → HTTP.
 

@@ -280,3 +280,18 @@
 **Тестов:** order 27 → 28 (+1: сценарий 6.5).
 
 **ТЗ 6.5 — закрыт. Компенсации: A ✅, B ✅, C ✅, D ✅ — все 4. Критерий M3 (ТЗ 8.3) выполнен.**
+
+## M4 — notification-service: Kafka consumer + port/adapter sender (15.12.2026)
+
+ТЗ 5.5, 6.2 шаг 5. Consumer `order.created` + `order.cancelled` → `OrderNotificationHandler` → `NotificationSender` (port) → `LoggingNotificationSender` (adapter). БД нет, дубли допустимы (ТЗ 6.7). Архитектурный апгрейд: прямой `log.info` → порт/адаптер (OCP/DIP — новый канал post-MVP без правки handler).
+
+| # | Мутация | Файл:строка | Поймали тесты | Статус |
+|---|---|---|---|---|
+| T6-M1 | `OrderNotificationHandler`: `sender.send(...)` отключён (`if (false)`) | `OrderNotificationHandler.java:41` | `OrderNotificationHandlerTest`:44 (created), `:66` (cancelled), `NotificationConsumerKafkaIntegrationTest`:40 — `WantedButNotInvoked` | **KILLED** (3/3) |
+| T6-M2 | `OrderNotificationHandler`: `data.put("customerId", ...)` убран | `OrderNotificationHandler.java:33` | `OrderNotificationHandlerTest`:49 (created), `NotificationConsumerKafkaIntegrationTest`:45 — `AssertionError` (data без customerId) | **KILLED** (2/2) |
+| T6-M3 | `OrderNotificationHandler`: `order.created` → `order.cancelled` (ветки перепутаны) | `OrderNotificationHandler.java:32` | `OrderNotificationHandlerTest`:44 (created), cancelled-тест, `NotificationConsumerKafkaIntegrationTest`:40 | **KILLED** (3/3) |
+| T6-M4 | `OrderNotificationHandler`: `metrics.recordSent(eventType)` убран (метрика не инкрементится) | `OrderNotificationHandler.java:45` | `OrderNotificationHandlerTest`:55 (created), `:75` (cancelled) — `WantedButNotInvoked` на `recordSent` | **KILLED** (2/2) |
+
+**Итог M4:** GREEN 4/4 → 4 мутации → 4 RED → откаты → GREEN 5/5 (после добавления метрики). Все KILLED.
+
+**Тестов:** notification 0 → 5 (3 unit handler + 1 Kafka + 1 metrics).

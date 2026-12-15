@@ -3,6 +3,7 @@ package com.ordersaga.notificationservice.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ordersaga.notificationservice.dto.NotificationEvent;
 import com.ordersaga.notificationservice.sender.NotificationSender;
+import com.ordersaga.notificationservice.metrics.NotificationMetrics;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -20,11 +21,14 @@ class OrderNotificationHandlerTest {
     @Mock
     private NotificationSender sender;
 
+    @Mock
+    private NotificationMetrics metrics;
+
     private OrderNotificationHandler handler;
 
     @org.junit.jupiter.api.BeforeEach
     void setUp() {
-        handler = new OrderNotificationHandler(sender, new ObjectMapper());
+        handler = new OrderNotificationHandler(sender, metrics, new ObjectMapper());
     }
 
     @Test
@@ -48,6 +52,7 @@ class OrderNotificationHandlerTest {
         assertThat(e.correlationId()).isEqualTo("22222222-2222-2222-2222-222222222222");
         assertThat(e.data()).containsEntry("customerId", "55555555-5555-5555-5555-555555555555");
         assertThat(e.data()).containsEntry("totalAmount", "99.98");
+        verify(metrics).recordSent("order.created");
     }
 
     @Test
@@ -67,6 +72,7 @@ class OrderNotificationHandlerTest {
         NotificationEvent e = captor.getValue();
         assertThat(e.eventType()).isEqualTo("order.cancelled");
         assertThat(e.data()).containsEntry("reason", "inventory_unavailable");
+        verify(metrics).recordSent("order.cancelled");
     }
 
     @Test
@@ -81,5 +87,6 @@ class OrderNotificationHandlerTest {
         handler.handle(msg);
 
         verify(sender, never()).send(org.mockito.ArgumentMatchers.any());
+        verify(metrics, never()).recordSent(org.mockito.ArgumentMatchers.anyString());
     }
 }

@@ -586,3 +586,43 @@
 **Мутации:** T5-M1 (`@Retry` off), T5-M2 (fallback без rethrow), T5-M3 (timeout 30s) — все **KILLED** (1/2/1 RED). Детали — mutation-report.
 
 **ТЗ 6.5 закрыт. Все 4 компенсации (A/B/C/D) покрыты. Критерий закрытия M3 (ТЗ 8.3: «4×4, все 4 сценария компенсации») — выполнен.** Веха M3 закрыта.
+
+## M4 — notification-service: Kafka consumer + port/adapter (15.12.2026)
+
+**Контекст:** ТЗ 5.5 — «БД нет. Потребляет order.created и order.cancelled, логирует/отправляет. Дубли допустимы». ТЗ 6.2 шаг 5 — уведомление. До M4 notification — пустой скелет (`build.gradle.kts` без зависимостей).
+
+**Решение (🟢 канон ТЗ 5.5):**
+- **Зависимости:** `spring-boot-starter`, `spring-boot-starter-actuator`, `spring-kafka`; тесты — `spring-kafka-test`, `testcontainers:kafka`.
+- **`NotificationConsumer`:** `@KafkaListener(topics = {"order.created", "order.cancelled"}, groupId = "notification-service")` — один listener на два топика (ТЗ 5.7). Дедупликации нет — дубли допустимы (ТЗ 6.7).
+- **`OrderNotificationHandler`:** парсит конверт ТЗ 5.8, строит `NotificationEvent` (eventType, orderId, correlationId, data), делегирует `sender.send(event)`. Неизвестный eventType — `return` (не отправляет, не падает).
+- **Порт/адаптер (архитектурный апгрейд):** прямой `log.info` в handler → **порт** `NotificationSender` (интерфейс, один метод `send`) + **адаптер** `LoggingNotificationSender` (логирует). Причины: (1) тестируемость — mock sender + `ArgumentCaptor` вместо хрупкого лог-парсинга; (2) мутабельность — 3 мутации ловят бизнес-поля; (3) OCP/DIP — post-MVP канал (email, webhook) = новый класс, handler не тронут. ТЗ 5.5 «логирует/отправляет» — две ответственности, разделены (SRP).
+- **`NotificationEvent`** (record) — чистая модель события, не привязана к JSON-конверту или транспорту.
+- **`@EnableKafka`** в `Application`, consumer-properties в `application.properties` (StringDeserializer, earliest, group-id).
+- **Docker:** notification-секция + `SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092` + `depends_on: kafka: service_healthy`.
+
+**Тесты:** 3 unit (`OrderNotificationHandlerTest` — mock sender: created → customerId+total, cancelled → reason, unknown → не отправляет) + 1 Kafka end-to-end (`NotificationConsumerKafkaIntegrationTest` — `KafkaTemplate.send` → `verify(sender, timeout(15000))`). Итого 4.
+
+**Мутации:** T6-M1 (`sender.send` off), T6-M2 (`customerId` не заполнен), T6-M3 (`eventType` перепутан) — все **KILLED** (3/2/3 RED). Детали — mutation-report.
+
+**Уроки:** (1) BOM от `Set-Content -Encoding UTF8` (PS 5.1) — 3 файла не компилировались (`illegal character: '\ufeff'`); для source — только `WriteAllText(..., UTF8Encoding($false))`. (2) `@InjectMocks` не инжектит не-mock зависимость (`ObjectMapper` = null → NPE) — `@BeforeEach` с явным `new OrderNotificationHandler(sender, new ObjectMapper())`.
+
+**M4 закрыта: 5/5 GREEN (3 unit handler + 1 Kafka + 1 metrics), 4 мутации KILLED (T6-M1..M4).**
+
+## M4 — метрика `notifications_sent_total` (15.12.2026)
+
+**GAP:** ТЗ 8.3 M4 перечисляет «метрика» как часть вехи; на момент закрытия M4 бизнес-метрики не было. ТЗ 7.5 перечисляет метрики, но notification-специфичной среди них нет (только `kafka_consumer_lag` — общая, M5).
+
+**Решение (🟢 best practice — бизнес-метрика в сервисном слое):**
+- **`NotificationMetrics`** (`@Component`) — инкапсулирует `Counter`, инжектит `MeterRegistry`. Метод `recordSent(eventType)` → `Counter.builder("notifications_sent_total").tag("event_type", eventType).register(registry).increment()`.
+- **Вызов — в `OrderNotificationHandler`** после `sender.send(event)`, **не** в `LoggingNotificationSender` (адаптер — инфраструктура).
+- **Низкая кардинальность:** тег только `event_type` (2 значения: `order.created`, `order.cancelled`). **Не** тегировать `orderId`/`correlationId`/`customerId` (UUID = безграничная кардинальность → Prometheus деградирует).
+
+**Почему не в адаптере (`LoggingNotificationSender`):**
+1. **SRP** — адаптер делает лог, метрика была бы второй ответственностью.
+2. **OCP** — новый транспорт (email post-MVP) → дублировать метрику в каждом адаптере. Метрика в handler — одна, транспорт любой.
+3. **Слой** — бизнес-метрика (сколько уведомлений отправлено) — application/domain слой, не инфраструктура.
+4. **Тестируемость** — `SimpleMeterRegistry` в unit-тесте, mock в handler-тесте (verify `recordSent`).
+
+**ТЗ 7.5** — дополнено строкой `notifications_sent_total{event_type}` (бизнес-метрика). **ТЗ 8.3 M4** — «метрика» закрыта.
+
+**Факт:** 5/5 GREEN, мутация T6-M4 (`recordSent` убран) — KILLED (2/2).

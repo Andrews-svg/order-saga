@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ordersaga.notificationservice.dto.NotificationEvent;
 import com.ordersaga.notificationservice.sender.NotificationSender;
+import com.ordersaga.notificationservice.metrics.NotificationMetrics;
 import org.springframework.stereotype.Component;
 
 import java.util.HashMap;
@@ -13,9 +14,11 @@ import java.util.Map;
 public class OrderNotificationHandler {
 
     private final NotificationSender sender;
+    private final NotificationMetrics metrics;
     private final ObjectMapper objectMapper;
 
-    public OrderNotificationHandler(NotificationSender sender, ObjectMapper objectMapper) {
+    public OrderNotificationHandler(NotificationSender sender, NotificationMetrics metrics, ObjectMapper objectMapper) {
+        this.metrics = metrics;
         this.sender = sender;
         this.objectMapper = objectMapper;
     }
@@ -39,6 +42,7 @@ public class OrderNotificationHandler {
             }
 
             sender.send(new NotificationEvent(eventType, orderId, correlationId, data));
+            metrics.recordSent(eventType);
         } catch (Exception ex) {
             throw new IllegalStateException("Failed to handle notification message: " + message, ex);
         }
