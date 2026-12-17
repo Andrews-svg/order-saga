@@ -295,3 +295,16 @@
 **Итог M4:** GREEN 4/4 → 4 мутации → 4 RED → откаты → GREEN 5/5 (после добавления метрики). Все KILLED.
 
 **Тестов:** notification 0 → 5 (3 unit handler + 1 Kafka + 1 metrics).
+
+## M5a-1 — correlationId в MDC + JSON-логи (ECS) на 4 сервисах (17.12.2026)
+
+Первый подшаг M5 (Observability). `CorrelationIdFilter` (`OncePerRequestFilter`, `@Order(HIGHEST_PRECEDENCE)`) — header `X-Correlation-Id` → MDC `correlationId` → cleanup в `finally`; без header — генерируется UUID. `logging.structured.format.console=ecs` (встроенный Spring Boot 3.5, без logstash-encoder) — JSON-логи, MDC-поля попадают в JSON → поиск по `correlationId` в Loki (M5c). Фильтр на всех 4 сервисах.
+
+| # | Мутация | Файл:строка | Поймали тесты | Статус |
+|---|---|---|---|---|
+| T7-M1 | `CorrelationIdFilter`: `MDC.put(MDC_KEY, correlationId)` убран | `CorrelationIdFilter.java:31` (order) | `CorrelationIdFilterTest`:43 (withHeader), `:63` (withoutHeader) — `AssertionError` (MDC пуст) | **KILLED** (2/2) |
+| T7-M2 | `CorrelationIdFilter`: `MDC.remove(MDC_KEY)` в finally убран (утечка MDC между запросами) | `CorrelationIdFilter.java:35` (order) | `CorrelationIdFilterTest`:44, `:65`, `:82` (clearsMdcInFinally) — `AssertionError` (MDC не пуст после chain) | **KILLED** (3/3) |
+
+**Итог M5a-1:** GREEN 31/31 (order) → 2 мутации → 2 RED → откаты → GREEN 31/31. Все KILLED.
+
+**Тестов:** order 28 → 31 (+3: `CorrelationIdFilterTest`). Всего по проекту: 101 (order 31 + inventory 47 + product 18 + notification 5).

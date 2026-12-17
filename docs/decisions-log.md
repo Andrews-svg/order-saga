@@ -626,3 +626,20 @@
 **ТЗ 7.5** — дополнено строкой `notifications_sent_total{event_type}` (бизнес-метрика). **ТЗ 8.3 M4** — «метрика» закрыта.
 
 **Факт:** 5/5 GREEN, мутация T6-M4 (`recordSent` убран) — KILLED (2/2).
+
+## M5a-1 — correlationId в MDC + JSON-логи ECS (17.12.2026)
+
+**Контекст:** ТЗ 7.5 — «Correlation ID: X-Correlation-Id → MDC → логи → Kafka → HTTP», логи JSON в stdout → Loki → Grafana, поля: timestamp, level, service, correlationId, message. До M5a-1: correlationId передавался в конверте/HTTP, но **MDC не было**, JSON-логов не было — correlationId в логах не отслеживался.
+
+**Решение (🟢 канон ТЗ 7.5):**
+- **`CorrelationIdFilter`** (`OncePerRequestFilter`, `@Order(Ordered.HIGHEST_PRECEDENCE)`) — во всех 4 сервисах: читает `X-Correlation-Id` header, кладёт в MDC `correlationId`; если header нет — генерирует UUID. `MDC.remove` в `finally` — обязательно (утечка MDC между запросами — баг, ловится тестом `clearsMdcInFinally_evenIfChainThrows`). `HIGHEST_PRECEDENCE` — первым в цепочке, чтобы все последующие логи имели correlationId.
+- **JSON-логи — встроенный Spring Boot 3.5:** `logging.structured.format.console=ecs` (одна строка в `application.properties` ×4). **ECS** = Elastic Common Schema — стандарт полей JSON (Elastic). MDC-поле `correlationId` попадает в JSON автоматически. **Отвергнут** `logstash-logback-encoder` (сторонняя зависимость, не нужна при встроенном), ручной `logback-spring.xml` (лишний код).
+- **Фильтр на 4 сервисах** (order, inventory, product, notification) — единообразие; product получил correlationId впервые (M5a-2 — сквозная передача, отдельный подшаг).
+
+**Тесты:** `CorrelationIdFilterTest` (order, 3 теста: withHeader → MDC, withoutHeader → generated UUID, clearsMdcInFinally при исключении). Прогон: order 31, inventory 47, product 18, notification 5 — **101 GREEN**.
+
+**Мутации:** T7-M1 (`MDC.put` off), T7-M2 (`MDC.remove` off, утечка) — все **KILLED** (2/2, 3/3). Детали — mutation-report.
+
+**Не сделано (M5a-2/M5a-3, следующие подшаги):** product в сквозную цепочку (`ProductClient` + `OrderService` + product-service — приём correlationId), контроллеры читают из MDC (сейчас парсят header дублированно), notification MDC из конверта Kafka (не HTTP).
+
+**M5a-1 закрыт: 101/101 GREEN, 2 мутации KILLED.**
