@@ -643,3 +643,23 @@
 **Не сделано (M5a-2/M5a-3, следующие подшаги):** product в сквозную цепочку (`ProductClient` + `OrderService` + product-service — приём correlationId), контроллеры читают из MDC (сейчас парсят header дублированно), notification MDC из конверта Kafka (не HTTP).
 
 **M5a-1 закрыт: 101/101 GREEN, 2 мутации KILLED.**
+
+## M5a-2 — product в сквозную цепочку + контроллеры из MDC (19.12.2026)
+
+**Контекст:** после M5a-1 фильтр кладёт `correlationId` в MDC на всех 4 сервисах. Но: (а) `ProductClient` не передавал header → product-service получал запрос без correlationId (фильтр генерировал новый UUID → цепочка рвалась); (б) контроллеры дублировали парсинг header (`OrderController` inline, `StockController.parseCorrelationId` ×3) — при том что фильтр уже положил в MDC.
+
+**Решение (🟢 канон ТЗ 7.5 — единый источник correlationId):**
+- **`ProductClient.getProduct`** — читает `MDC.get("correlationId")`, шлёт `.headers(h -> if (correlationId != null) h.set("X-Correlation-Id", correlationId))`. Синхронный вызов — тот же поток, MDC thread-local работает.
+- **`OrderController`** — `UUID.fromString(MDC.get("correlationId"))` вместо `@RequestHeader` + ручной парсинг/generation. Фильтр — единственный источник.
+- **`StockController`** — то же ×3 (`reserve`, `reserveBatch`, `release`), `parseCorrelationId` удалён.
+- **`OrderControllerIntegrationTest`** — +`PRODUCT_SERVICE.verify(getRequestedFor(...).withHeader("X-Correlation-Id", ...))` — проверка сквозной цепочки order→product.
+
+**Почему MDC, а не `@RequestHeader` в контроллере:** фильтр — единственный источник (SRP); дублирование парсинга → два места правки; контроллер занят бизнесом, не correlationId.
+
+**Тесты:** order 31 (без изменений — существующие + verify), inventory 47 (без изменений). Прогон: 78 GREEN.
+
+**Мутации:** T8-M1 (`ProductClient` не шлёт header) — KILLED (1/1); T8-M2 (`OrderController` `MDC.get` → null) — KILLED (2/2). Детали — mutation-report.
+
+**Не сделано (M5a-3):** notification MDC из конверта Kafka (не HTTP — фильтр не участвует, надо ставить MDC в consumer/handler из конверта).
+
+**M5a-2 закрыт: 78/78 GREEN, 2 мутации KILLED.**

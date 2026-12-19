@@ -308,3 +308,16 @@
 **Итог M5a-1:** GREEN 31/31 (order) → 2 мутации → 2 RED → откаты → GREEN 31/31. Все KILLED.
 
 **Тестов:** order 28 → 31 (+3: `CorrelationIdFilterTest`). Всего по проекту: 101 (order 31 + inventory 47 + product 18 + notification 5).
+
+## M5a-2 — product в сквозную цепочку + контроллеры из MDC (19.12.2026)
+
+Второй подшаг M5a. `ProductClient` читает `correlationId` из MDC (thread-local, синхронный вызов) и шлёт `X-Correlation-Id` в product-service — сквозная цепочка HTTP→MDC→product. `OrderController` и `StockController` (×3) читают `correlationId` из MDC (`UUID.fromString(MDC.get("correlationId"))`) вместо ручного парсинга `@RequestHeader` — дублирование убрано, `parseCorrelationId` удалён.
+
+| # | Мутация | Файл:строка | Поймали тесты | Статус |
+|---|---|---|---|---|
+| T8-M1 | `ProductClient.getProduct`: `.headers(h -> h.set("X-Correlation-Id", ...))` убран | `ProductClient.java:35` | `OrderControllerIntegrationTest`:123 — `PRODUCT_SERVICE.verify(getRequestedFor(...).withHeader(...))` → `VerificationException` | **KILLED** (1/1) |
+| T8-M2 | `OrderController.create`: `MDC.get("correlationId")` → `null` (`UUID.fromString(null)` → NPE) | `OrderController.java:32` | `OrderControllerIntegrationTest`:83 (created → 500 вместо 201), `:141` (withoutHeader) | **KILLED** (2/2) |
+
+**Итог M5a-2:** GREEN 31/31 (order) + 47/47 (inventory) → 2 мутации → 2 RED → откаты → GREEN 31+47. Все KILLED.
+
+**Тестов:** без изменений (order 31, inventory 47) — существующие тесты покрыли; добавлен `PRODUCT_SERVICE.verify` в `OrderControllerIntegrationTest`.

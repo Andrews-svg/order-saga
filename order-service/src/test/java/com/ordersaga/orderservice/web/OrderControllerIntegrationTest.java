@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.matching;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -117,6 +118,9 @@ class OrderControllerIntegrationTest extends AbstractIntegrationTest {
         assertThat(payload.get("items").get(0).get("qty").asInt()).isEqualTo(2);
 
         INVENTORY_SERVICE.verify(postRequestedFor(urlPathEqualTo("/inventory/reserves"))
+                .withHeader("X-Correlation-Id", matching(correlationId.toString())));
+
+        PRODUCT_SERVICE.verify(getRequestedFor(urlPathEqualTo("/products/" + productId))
                 .withHeader("X-Correlation-Id", matching(correlationId.toString())));
     }
 

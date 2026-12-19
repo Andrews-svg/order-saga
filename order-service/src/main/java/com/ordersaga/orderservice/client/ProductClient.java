@@ -5,6 +5,7 @@ import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.retry.annotation.Retry;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatusCode;
+import org.slf4j.MDC;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -28,8 +29,10 @@ public class ProductClient {
     @Retry(name = "productClient", fallbackMethod = "getProductFallback")
     @CircuitBreaker(name = "productClient", fallbackMethod = "getProductFallback")
     public ProductInfo getProduct(UUID productId) {
+        String correlationId = MDC.get("correlationId");
         return restClient.get()
                 .uri("/products/{id}", productId)
+                .headers(h -> { if (correlationId != null) h.set("X-Correlation-Id", correlationId); })
                 .retrieve()
                 .onStatus(HttpStatusCode::is4xxClientError, (req, res) -> {
                     throw new ProductNotFoundException(productId);

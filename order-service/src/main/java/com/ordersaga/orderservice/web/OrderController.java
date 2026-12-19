@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
+import org.slf4j.MDC;
 
 @RestController
 @RequestMapping("/orders")
@@ -26,11 +27,9 @@ public class OrderController {
 
     @PostMapping
     public ResponseEntity<OrderResponse> create(
-            @Valid @RequestBody OrderRequest request,
-            @RequestHeader(value = "X-Correlation-Id", required = false) String correlationIdHeader) {
-        UUID correlationId = correlationIdHeader != null && !correlationIdHeader.isBlank()
-                ? UUID.fromString(correlationIdHeader)
-                : UUID.randomUUID();
+            @Valid @RequestBody OrderRequest request
+            ) {
+        UUID correlationId = UUID.fromString(MDC.get("correlationId"));
         OrderResponse response = orderService.createOrder(request, correlationId);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }

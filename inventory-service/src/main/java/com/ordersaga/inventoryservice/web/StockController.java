@@ -10,6 +10,7 @@ import com.ordersaga.inventoryservice.dto.StockResponse;
 import com.ordersaga.inventoryservice.service.IdempotencyService;
 import com.ordersaga.inventoryservice.service.InventoryService;
 import jakarta.validation.Valid;
+import org.slf4j.MDC;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -44,9 +45,8 @@ public class StockController {
     @PostMapping("/reserve")
     public StockResponse reserve(
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
-            @RequestHeader(value = "X-Correlation-Id", required = false) String correlationIdHeader,
             @Valid @RequestBody ReserveRequest request) {
-        UUID correlationId = parseCorrelationId(correlationIdHeader);
+        UUID correlationId = UUID.fromString(MDC.get("correlationId"));
         if (idempotencyKey == null) {
             return service.reserve(request.productId(), request.quantity(), correlationId);
         }
@@ -56,18 +56,16 @@ public class StockController {
 
     @PostMapping("/reserves")
     public ReserveBatchResponse reserveBatch(
-            @RequestHeader(value = "X-Correlation-Id", required = false) String correlationIdHeader,
             @Valid @RequestBody ReserveBatchRequest request) {
-        UUID correlationId = parseCorrelationId(correlationIdHeader);
+        UUID correlationId = UUID.fromString(MDC.get("correlationId"));
         return reserveBatchService.reserveBatch(request, correlationId);
     }
 
     @PostMapping("/release")
     public StockResponse release(
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
-            @RequestHeader(value = "X-Correlation-Id", required = false) String correlationIdHeader,
             @Valid @RequestBody ReleaseRequest request) {
-        UUID correlationId = parseCorrelationId(correlationIdHeader);
+        UUID correlationId = UUID.fromString(MDC.get("correlationId"));
         if (idempotencyKey == null) {
             return service.release(request.productId(), request.quantity(), correlationId);
         }
@@ -78,9 +76,5 @@ public class StockController {
     @GetMapping("/{productId}")
     public StockResponse get(@PathVariable UUID productId) {
         return service.get(productId);
-    }
-
-    private UUID parseCorrelationId(String header) {
-        return header != null && !header.isBlank() ? UUID.fromString(header) : UUID.randomUUID();
     }
 }
