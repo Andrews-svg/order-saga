@@ -6,6 +6,7 @@ import com.ordersaga.notificationservice.dto.NotificationEvent;
 import com.ordersaga.notificationservice.sender.NotificationSender;
 import com.ordersaga.notificationservice.metrics.NotificationMetrics;
 import org.springframework.stereotype.Component;
+import org.slf4j.MDC;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -29,6 +30,7 @@ public class OrderNotificationHandler {
             String eventType = envelope.get("eventType").asText();
             String orderId = envelope.get("orderId").asText();
             String correlationId = envelope.get("correlationId").asText();
+            MDC.put("correlationId", correlationId);
             JsonNode payload = envelope.get("payload");
 
             Map<String, Object> data = new HashMap<>();
@@ -45,6 +47,8 @@ public class OrderNotificationHandler {
             metrics.recordSent(eventType);
         } catch (Exception ex) {
             throw new IllegalStateException("Failed to handle notification message: " + message, ex);
+        } finally {
+            MDC.remove("correlationId");
         }
     }
 }

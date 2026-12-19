@@ -321,3 +321,16 @@
 **Итог M5a-2:** GREEN 31/31 (order) + 47/47 (inventory) → 2 мутации → 2 RED → откаты → GREEN 31+47. Все KILLED.
 
 **Тестов:** без изменений (order 31, inventory 47) — существующие тесты покрыли; добавлен `PRODUCT_SERVICE.verify` в `OrderControllerIntegrationTest`.
+
+## M5a-3 — notification MDC из конверта Kafka (19.12.2026)
+
+Третий подшаг M5a. `OrderNotificationHandler.handle()` ставит `MDC.put("correlationId", correlationId)` из конверта (поле `envelope.get("correlationId")`, канон ТЗ 5.8), cleanup `MDC.remove` в `finally`. Kafka-ветка — фильтр не участвует, MDC ставит handler.
+
+| # | Мутация | Файл:строка | Поймали тесты | Статус |
+|---|---|---|---|---|
+| T9-M1 | `OrderNotificationHandler`: `MDC.put("correlationId", ...)` убран | `OrderNotificationHandler.java:33` | `OrderNotificationHandlerTest`:114 (`handle_setsMdcDuringSend_andClearsAfter`) — `AssertionFailedError` (`mdcDuringSend.get() = null`) | **KILLED** (1/1) |
+| T9-M2 | `OrderNotificationHandler`: `MDC.remove` в finally убран (утечка MDC между сообщениями Kafka) | `OrderNotificationHandler.java:51` | `OrderNotificationHandlerTest`:115 — `AssertionFailedError` (`MDC.get ≠ null` после handle) | **KILLED** (1/1) |
+
+**Итог M5a-3:** GREEN 6/6 (notification) → 2 мутации → 2 RED → откаты → GREEN 6/6. Все KILLED.
+
+**Тестов:** notification 5 → 6 (+1: `handle_setsMdcDuringSend_andClearsAfter`). Всего по проекту: 102 (order 31 + inventory 47 + product 18 + notification 6).

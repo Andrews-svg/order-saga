@@ -663,3 +663,18 @@
 **Не сделано (M5a-3):** notification MDC из конверта Kafka (не HTTP — фильтр не участвует, надо ставить MDC в consumer/handler из конверта).
 
 **M5a-2 закрыт: 78/78 GREEN, 2 мутации KILLED.**
+
+## M5a-3 — notification MDC из конверта Kafka (19.12.2026)
+
+**Контекст:** после M5a-1 фильтр кладёт `correlationId` в MDC на 4 сервисах. Но notification получает события из Kafka (не HTTP) — фильтр не участвует. До M5a-3 `OrderNotificationHandler.handle()` извлекал `correlationId` из конверта и клал в `NotificationEvent` (DTO), но **не в MDC** — логи sender/metrics шли без correlationId, цепочка рвалась на Kafka-ветке.
+
+**Решение (🟢 канон ТЗ 7.5 — единый источник correlationId):**
+- **`OrderNotificationHandler.handle()`** — `MDC.put("correlationId", correlationId)` сразу после `envelope.get("correlationId").asText()`, cleanup `MDC.remove("correlationId")` в `finally`. MDC ставит handler, не consumer — конверт парсится один раз (handler — единственный парсер, SRP).
+- **Cleanup в finally обязателен** (канон M5a-1, утечка thread-local между сообщениями Kafka) — при исключении или unknown eventType MDC всё равно очищается.
+- **Фильтр не участвует** — Kafka-ветка, не HTTP.
+
+**Тест:** `OrderNotificationHandlerTest.handle_setsMdcDuringSend_andClearsAfter()` — `doAnswer` захватывает `MDC.get("correlationId")` в момент `sender.send(...)` (`= "2222..."` из конверта) + `assertThat(MDC.get("correlationId")).isNull()` после `handle`. Две проверки в одном тесте — одна логика (MDC живёт ровно на время обработки).
+
+**Мутации:** T9-M1 (`MDC.put` убран) — KILLED (1/1); T9-M2 (`MDC.remove` убран) — KILLED (1/1). Детали — mutation-report.
+
+**M5a-3 закрыт: 102/102 GREEN, 2 мутации KILLED.**

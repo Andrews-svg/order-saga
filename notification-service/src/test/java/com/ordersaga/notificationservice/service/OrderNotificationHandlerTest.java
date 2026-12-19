@@ -10,10 +10,13 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.MDC;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.doAnswer;
 
 @ExtendWith(MockitoExtension.class)
 class OrderNotificationHandlerTest {
@@ -88,5 +91,27 @@ class OrderNotificationHandlerTest {
 
         verify(sender, never()).send(org.mockito.ArgumentMatchers.any());
         verify(metrics, never()).recordSent(org.mockito.ArgumentMatchers.anyString());
+    }
+
+    @Test
+    void handle_setsMdcDuringSend_andClearsAfter() {
+        String msg = """
+                {"messageId":"11111111-1111-1111-1111-111111111111",
+                 "correlationId":"22222222-2222-2222-2222-222222222222",
+                 "orderId":"44444444-4444-4444-4444-444444444444",
+                 "eventType":"order.created","version":1,
+                 "payload":{"customerId":"55555555-5555-5555-5555-555555555555","totalAmount":99.98,"items":[]}}
+                """;
+
+        AtomicReference<String> mdcDuringSend = new AtomicReference<>();
+        doAnswer(inv -> {
+            mdcDuringSend.set(MDC.get("correlationId"));
+            return null;
+        }).when(sender).send(org.mockito.ArgumentMatchers.any());
+
+        handler.handle(msg);
+
+        assertThat(mdcDuringSend.get()).isEqualTo("22222222-2222-2222-2222-222222222222");
+        assertThat(MDC.get("correlationId")).isNull();
     }
 }
