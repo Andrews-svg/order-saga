@@ -95,3 +95,10 @@
 | Дата | Ситуация | Урок |
 |---|---|---|
 | 07.12.2026 | `OrderTxHelper.java`: вставка `confirmOrder` через `.Replace` с паттерном `"    @Transactional`r`n    public void markCompensating"` — метод не вставился. Файл LF, в паттерне CRLF — не совпало. Урок M3.4.5 повторился | **Правило подтверждено:** вставка целых методов/блоков — через `ReadAllLines` + `Insert` по индексу (поиск якоря `-match`, вставка перед/после), **не** `.Replace` со строкой. `.Replace` — только для одной строки без переносов. Для многострочного — `ReadAllLines` |
+
+## M5a-3 — уроки (19.12.2026)
+
+| Дата | Ситуация | Урок |
+|---|---|---|
+| 19.12.2026 | `[System.IO.File]::ReadAllLines('notification-service\...')` в PS 5.1 → `DirectoryNotFoundException` (`C:\Windows\system32\notification-service\...`). Каскад: `IndexOf` на null → `NullArray` → `WriteAllText` тоже мимо | `Set-Location` меняет PS-локацию, но **не** `Environment.CurrentDirectory` (.NET). Для `[System.IO.File]::*` — только абсолютный путь: `Join-Path $PWD.Path '...'`. То же для `WriteAllText`. |
+| 19.12.2026 | `Get-Content docs\*.md` без `-Encoding UTF8` → мохибейк (`РІРјРµСЃС‚Рѕ`, `вЂ"` вместо `—`). `[Console]::OutputEncoding=UTF8` не помог | **Повтор 17.11.2026** — решение то же: `-Encoding UTF8` в каждой команде чтения файла (или `[System.IO.File]::ReadAllLines($f, [Text.Encoding]::UTF8)`). `[Console]::OutputEncoding` влияет только на вывод в консоль. |
