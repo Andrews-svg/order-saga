@@ -102,3 +102,17 @@
 |---|---|---|
 | 19.12.2026 | `[System.IO.File]::ReadAllLines('notification-service\...')` в PS 5.1 → `DirectoryNotFoundException` (`C:\Windows\system32\notification-service\...`). Каскад: `IndexOf` на null → `NullArray` → `WriteAllText` тоже мимо | `Set-Location` меняет PS-локацию, но **не** `Environment.CurrentDirectory` (.NET). Для `[System.IO.File]::*` — только абсолютный путь: `Join-Path $PWD.Path '...'`. То же для `WriteAllText`. |
 | 19.12.2026 | `Get-Content docs\*.md` без `-Encoding UTF8` → мохибейк (`РІРјРµСЃС‚Рѕ`, `вЂ"` вместо `—`). `[Console]::OutputEncoding=UTF8` не помог | **Повтор 17.11.2026** — решение то же: `-Encoding UTF8` в каждой команде чтения файла (или `[System.IO.File]::ReadAllLines($f, [Text.Encoding]::UTF8)`). `[Console]::OutputEncoding` влияет только на вывод в консоль. |
+
+## Catch-up — уроки M3.8–M5a-2 (20.12.2026)
+
+Восстановлено по факту кода (проверка 20.12.2026: код этапа на месте). Дубликаты с существующими записями — не повторяются. Формат: `| Дата | Ситуация | Урок |`.
+
+| Дата | Ситуация | Урок |
+|---|---|---|
+| 11.12.2026 | M3.8: Resilience4j `TimeLimiter` не работает с sync-вызовами | Timeout — через HTTP client (`SimpleClientHttpRequestFactory.setReadTimeout/setConnectTimeout`), не `TimeLimiter`. Retry — 2× + original = 3 попытки. Fallback пробрасывает бизнес-исключения (`instanceof` → rethrow), иначе 404/409 → 503 (регресс, пойман 3 RED) |
+| 15.12.2026 | M4: BOM от `Set-Content -Encoding UTF8` → Java compile `illegal character: '\ufeff'` (новый симптом, не git diff как 16.11) | Для source — только `WriteAllText(..., UTF8Encoding($false))`. BOM-проверка: `Get-Content -Encoding Byte -TotalCount 3` → `239,187,191` |
+| 15.12.2026 | M4: `@InjectMocks` не инжектит не-mock зависимость (`ObjectMapper` = null → NPE) | `@BeforeEach` с явным `new OrderNotificationHandler(sender, metrics, new ObjectMapper())` |
+| 15.12.2026 | M4: Микрометр — UUID-теги = безграничная кардинальность → Prometheus деградирует | Тег только низкой кардинальности (`event_type`), не `orderId`/`correlationId`. Бизнес-метрика — в сервисном слое (handler), не в адаптере |
+| 17.12.2026 | M5a-1: MDC thread-local — утечка между запросами / сообщениями Kafka | `MDC.put` + `MDC.remove` в `finally` обязателен. `@Order(HIGHEST_PRECEDENCE)` — фильтр первым в цепочке |
+
+**Факт кода (20.12.2026):** `OrderNotificationHandlerTest.java:34` — явный `new`; `BOM files: 0` по `notification-service\src`; `NotificationMetrics.java:21` `.tag("event_type", eventType)`; `ProductClient.java:25` `setReadTimeout(1000)`, `InventoryClient.java:32` `setReadTimeout(2000)`, `TimeLimiter` в коде нет; `CorrelationIdFilter.java:31,35` ×4 + `OrderNotificationHandler.java:33,51` — `MDC.put`/`MDC.remove`.
