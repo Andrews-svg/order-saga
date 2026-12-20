@@ -25,6 +25,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
 import static org.assertj.core.api.Assertions.assertThat;
+import com.ordersaga.orderservice.domain.SagaStatus;
 
 class OrderCatalogCheckCompensationIntegrationTest extends AbstractIntegrationTest {
 
@@ -71,6 +72,6 @@ class OrderCatalogCheckCompensationIntegrationTest extends AbstractIntegrationTe
         assertThat(order.getStatus()).isEqualTo("CANCELLED");
 
         SagaState saga = sagaStateRepository.findByOrderId(order.getId()).orElseThrow();
-        assertThat(saga.getStatus()).isEqualTo("FAILED");
+        assertThat(saga.getStatus()).isEqualTo(SagaStatus.FAILED);
     }
 }

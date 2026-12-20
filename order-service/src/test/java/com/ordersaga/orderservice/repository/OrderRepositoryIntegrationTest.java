@@ -13,6 +13,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import com.ordersaga.orderservice.domain.SagaStatus;
 
 class OrderRepositoryIntegrationTest extends AbstractIntegrationTest {
 
@@ -75,13 +76,13 @@ class OrderRepositoryIntegrationTest extends AbstractIntegrationTest {
         SagaState s = new SagaState();
         s.setSagaId(UUID.randomUUID());
         s.setOrderId(order.getId());
-        s.setStatus("STARTED");
+        s.setStatus(SagaStatus.STARTED);
         s.setCurrentStep("CREATE_ORDER");
         s.setPayload("{}");
         sagaStateRepository.saveAndFlush(s);
 
         SagaState found = sagaStateRepository.findByOrderId(order.getId()).orElseThrow();
-        assertThat(found.getStatus()).isEqualTo("STARTED");
+        assertThat(found.getStatus()).isEqualTo(SagaStatus.STARTED);
         assertThat(found.getCurrentStep()).isEqualTo("CREATE_ORDER");
         assertThat(found.getUpdatedAt()).isNotNull();
     }

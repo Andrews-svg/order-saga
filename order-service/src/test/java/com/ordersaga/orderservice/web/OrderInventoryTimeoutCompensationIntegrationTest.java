@@ -27,6 +27,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
 import static org.assertj.core.api.Assertions.assertThat;
+import com.ordersaga.orderservice.domain.SagaStatus;
 
 class OrderInventoryTimeoutCompensationIntegrationTest extends AbstractIntegrationTest {
 
@@ -71,7 +72,7 @@ class OrderInventoryTimeoutCompensationIntegrationTest extends AbstractIntegrati
 
         UUID orderId = UUID.fromString(resp.getBody().get("message").toString().replaceAll(".*order (.*)", "$1"));
         SagaState saga = sagaStateRepository.findByOrderId(orderId).orElseThrow();
-        assertThat(saga.getStatus()).isEqualTo("COMPENSATING");
+        assertThat(saga.getStatus()).isEqualTo(SagaStatus.COMPENSATING);
 
         List<OutboxEvent> outbox = outboxRepository.findAll();
         assertThat(outbox).hasSize(1);

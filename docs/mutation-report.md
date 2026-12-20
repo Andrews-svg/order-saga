@@ -334,3 +334,20 @@
 **Итог M5a-3:** GREEN 6/6 (notification) → 2 мутации → 2 RED → откаты → GREEN 6/6. Все KILLED.
 
 **Тестов:** notification 5 → 6 (+1: `handle_setsMdcDuringSend_andClearsAfter`). Всего по проекту: 102 (order 31 + inventory 47 + product 18 + notification 6).
+
+## M5b-1 — saga_state_count{status} + outbox_unpublished_count (20.12.2026)
+
+Четвёртый подшаг M5 (Observability). ТЗ 7.5: `saga_state_count{status}` (gauge), `outbox_unpublished_count` (gauge). Enum `SagaStatus` (C — архитектурный выбор, `@Enumerated(EnumType.STRING)`). `SagaMetrics` (order) — 7 gauge по `SagaStatus.values()`, тег `status`. `OutboxMetrics` (order + inventory) — 1 gauge без тегов.
+
+| # | Мутация | Файл:строка | Поймали тесты | Статус |
+|---|---|---|---|---|
+| T10-M1 | `SagaMetrics`: `.tag("status", status.name())` убран | `SagaMetrics.java:27` | `SagaMetricsTest.register_...`:46, `gaugeReflects...`:57 — `AssertionError` / NPE | **KILLED** (2/2) |
+| T10-M2 | `SagaMetrics`: `if (status == SagaStatus.COMPENSATING) continue;` (статус пропущен) | `SagaMetrics.java:26` | `SagaMetricsTest.register_...`:46 — `AssertionError` | **KILLED** (1/1) |
+| T10-M3 | `OutboxMetrics` (order): `.register(registry);` → `;` (gauge не в реестре) | `OutboxMetrics.java:26` | `OutboxMetricsTest` (order):33, :42 — `AssertionError` / NPE | **KILLED** (2/2) |
+| T10-M4 | `OutboxMetrics` (inventory): `.register(registry);` → `;` | `OutboxMetrics.java:26` | `OutboxMetricsTest` (inventory):33, :42 — `AssertionError` / NPE | **KILLED** (2/2) |
+
+**Замечание:** первая попытка T10-M3 (удаление `.register(registry);` из chain) — `compileJava FAILED` (`';' expected`), не RED. Урок — errors-log: мутация в builder-chain — заменять на `;`, не удалять.
+
+**Итог M5b-1:** GREEN 35/35 (order) + 49/49 (inventory) → 4 мутации → 4 RED → откаты → GREEN 35+49. Все KILLED.
+
+**Тестов:** order 31 → 35 (+4: SagaMetricsTest ×2, OutboxMetricsTest ×2); inventory 47 → 49 (+2: OutboxMetricsTest ×2). Всего по проекту: 102 → 108 (order 35 + inventory 49 + product 18 + notification 6).

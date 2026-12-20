@@ -27,6 +27,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
 import static org.assertj.core.api.Assertions.assertThat;
+import com.ordersaga.orderservice.domain.SagaStatus;
 
 class OrderReserveCompensationIntegrationTest extends AbstractIntegrationTest {
 
@@ -77,7 +78,7 @@ class OrderReserveCompensationIntegrationTest extends AbstractIntegrationTest {
 
         UUID orderId = UUID.fromString(resp.getBody().get("orderId").toString());
         SagaState saga = sagaStateRepository.findByOrderId(orderId).orElseThrow();
-        assertThat(saga.getStatus()).isEqualTo("COMPENSATING");
+        assertThat(saga.getStatus()).isEqualTo(SagaStatus.COMPENSATING);
         assertThat(saga.getCurrentStep()).isEqualTo("RESERVE");
         assertThat(saga.getPayload()).contains("reserveIds");
 
@@ -112,7 +113,7 @@ class OrderReserveCompensationIntegrationTest extends AbstractIntegrationTest {
 
         UUID orderId = UUID.fromString(resp.getBody().get("orderId").toString());
         SagaState saga = sagaStateRepository.findByOrderId(orderId).orElseThrow();
-        assertThat(saga.getStatus()).isEqualTo("COMPENSATING");
+        assertThat(saga.getStatus()).isEqualTo(SagaStatus.COMPENSATING);
         assertThat(saga.getPayload()).contains(partialReserveId.toString());
     }
 }

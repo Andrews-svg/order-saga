@@ -678,3 +678,21 @@
 **Мутации:** T9-M1 (`MDC.put` убран) — KILLED (1/1); T9-M2 (`MDC.remove` убран) — KILLED (1/1). Детали — mutation-report.
 
 **M5a-3 закрыт: 102/102 GREEN, 2 мутации KILLED.**
+
+## M5b-1 — saga_state_count{status} + outbox_unpublished_count (20.12.2026)
+
+**Контекст:** ТЗ 7.5 — gauge `saga_state_count{status}` («Зависшие саги») и `outbox_unpublished_count` («Застрявший поллер»). До M5b-1 — ни одного `MeterRegistry` в order/inventory; `SagaState.status` — `String(32)` без типа (7 констант в `OrderTxHelper` + дубль `STATUS_RESERVED` в `RecoveryHandler` + CHECK в V1__init.sql), `countByStatus`/`countByPublishedAtIsNull` в репозиториях отсутствуют.
+
+**Решение (🟢 канон ТЗ 7.5):**
+- **C — `SagaStatus` enum в domain** (`STARTED, PRODUCT_CHECKED, RESERVED, COMPLETED, COMPENSATING, COMPENSATED, FAILED`), `@Enumerated(EnumType.STRING)` — имена enum = БД-значения (CHECK в V1__init.sql совпадает, миграция не нужна). `SagaStateRepository.findByStatusAndUpdatedAtBefore(SagaStatus, …)` + `countByStatus(SagaStatus)`. `OrderTxHelper` — 7 `SAGA_*` констант удалены → `SagaStatus.*`; `RecoveryHandler` — `STATUS_RESERVED` удалён → `SagaStatus.RESERVED`. Тесты (7 файлов, 12 литералов) → `SagaStatus.*`. Архитектурно правильно (ценность 3): типобезопасность + `SagaStatus.values()` как единый источник для gauge, дублирование 7 строк исчезает.
+- **`SagaMetrics` (order)** — `@Component`, `MeterRegistry` + `SagaStateRepository` в конструкторе, `@PostConstruct` → цикл по `SagaStatus.values()` → `Gauge.builder("saga_state_count", repository, r -> (double) r.countByStatus(status)).description(...).tag("status", status.name()).register(registry)`. Тег `status` — все 7 (низкая кардинальность; «Зависшие» — назначение, не фильтр).
+- **`OutboxMetrics` (order + inventory)** — `@Component`, `@PostConstruct` → `Gauge.builder("outbox_unpublished_count", repository, r -> (double) r.countByPublishedAtIsNull())` без тегов (Prometheus добавит `instance`/`job`). `OutboxEventRepository` ×2 + `countByPublishedAtIsNull`.
+- **`micrometer-registry-prometheus` + `management.endpoints...prometheus`** — не трогали (M5c-1, инфраструктура scrape). M5b-1 — логика метрик в существующем `MeterRegistry` (Spring Boot Actuator autoconfig).
+
+**Тесты:** `SagaMetricsTest` (order, 2: все 7 gauge + значения, gauge «живой» на каждый scrape); `OutboxMetricsTest` (order ×2, inventory ×2: gauge + значение, gauge «живой»). `SimpleMeterRegistry` + mock репозитория + `register()` вручную (эталон `NotificationMetricsTest`). Прогон: order 35, inventory 49 — **108 GREEN**.
+
+**Мутации:** T10-M1 (`.tag("status")` убран) — KILLED (2/2); T10-M2 (`COMPENSATING` пропущен в цикле) — KILLED (1/1); T10-M3 (order `.register` → `;`) — KILLED (2/2); T10-M4 (inventory `.register` → `;`) — KILLED (2/2). Детали — mutation-report.
+
+**Не сделано:** `micrometer-registry-prometheus` + `management.endpoints...prometheus` (M5c-1); `saga_compensations_total{reason}` (M5b-2).
+
+**M5b-1 закрыт: 108/108 GREEN, 4 мутации KILLED.**

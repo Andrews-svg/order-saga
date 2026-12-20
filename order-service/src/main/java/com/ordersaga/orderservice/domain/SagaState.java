@@ -2,6 +2,8 @@ package com.ordersaga.orderservice.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
@@ -24,7 +26,8 @@ public class SagaState {
     private UUID orderId;
 
     @Column(name = "status", nullable = false, length = 32)
-    private String status;
+    @Enumerated(EnumType.STRING)
+    private SagaStatus status;
 
     @Column(name = "current_step", nullable = false, length = 64)
     private String currentStep;
@@ -46,8 +49,8 @@ public class SagaState {
     public void setSagaId(UUID sagaId) { this.sagaId = sagaId; }
     public UUID getOrderId() { return orderId; }
     public void setOrderId(UUID orderId) { this.orderId = orderId; }
-    public String getStatus() { return status; }
-    public void setStatus(String status) { this.status = status; }
+    public SagaStatus getStatus() { return status; }
+    public void setStatus(SagaStatus status) { this.status = status; }
     public String getCurrentStep() { return currentStep; }
     public void setCurrentStep(String currentStep) { this.currentStep = currentStep; }
     public String getPayload() { return payload; }

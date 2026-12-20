@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import com.ordersaga.orderservice.domain.SagaStatus;
 
 class RecoveryHandlerIntegrationTest extends AbstractIntegrationTest {
 
@@ -45,7 +46,7 @@ class RecoveryHandlerIntegrationTest extends AbstractIntegrationTest {
         SagaState saga = new SagaState();
         saga.setSagaId(UUID.randomUUID());
         saga.setOrderId(orderId);
-        saga.setStatus("RESERVED");
+        saga.setStatus(SagaStatus.RESERVED);
         saga.setCurrentStep("RESERVE");
         saga.setPayload("{\"reserveIds\":[],\"correlationId\":\"00000000-0000-0000-0000-000000000000\"}");
         sagaStateRepository.save(saga);
@@ -64,7 +65,7 @@ class RecoveryHandlerIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(recovered).isEqualTo(1);
         SagaState saga = sagaStateRepository.findById(sagaId).orElseThrow();
-        assertThat(saga.getStatus()).isEqualTo("COMPLETED");
+        assertThat(saga.getStatus()).isEqualTo(SagaStatus.COMPLETED);
         Order order = orderRepository.findById(orderId).orElseThrow();
         assertThat(order.getStatus()).isEqualTo("CONFIRMED");
         List<OutboxEvent> outbox = outboxRepository.findAll();
@@ -80,7 +81,7 @@ class RecoveryHandlerIntegrationTest extends AbstractIntegrationTest {
         int recovered = recoveryHandler.recoverStale();
 
         assertThat(recovered).isZero();
-        assertThat(sagaStateRepository.findById(sagaId).orElseThrow().getStatus()).isEqualTo("RESERVED");
+        assertThat(sagaStateRepository.findById(sagaId).orElseThrow().getStatus()).isEqualTo(SagaStatus.RESERVED);
         assertThat(outboxRepository.findAll()).isEmpty();
     }
 

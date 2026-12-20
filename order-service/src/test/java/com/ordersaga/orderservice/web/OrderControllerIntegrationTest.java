@@ -29,6 +29,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
+import com.ordersaga.orderservice.domain.SagaStatus;
 
 class OrderControllerIntegrationTest extends AbstractIntegrationTest {
 
@@ -92,7 +93,7 @@ class OrderControllerIntegrationTest extends AbstractIntegrationTest {
         assertThat(order.getItems()).hasSize(1);
 
         SagaState saga = sagaStateRepository.findByOrderId(orderId).orElseThrow();
-        assertThat(saga.getStatus()).isEqualTo("COMPLETED");
+        assertThat(saga.getStatus()).isEqualTo(SagaStatus.COMPLETED);
         assertThat(saga.getCurrentStep()).isEqualTo("CONFIRM_ORDER");
 
         List<OutboxEvent> outbox = outboxRepository.findAll();

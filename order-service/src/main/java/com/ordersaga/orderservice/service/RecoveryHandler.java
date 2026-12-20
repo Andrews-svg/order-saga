@@ -3,6 +3,7 @@ package com.ordersaga.orderservice.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ordersaga.orderservice.domain.SagaState;
+import com.ordersaga.orderservice.domain.SagaStatus;
 import com.ordersaga.orderservice.repository.SagaStateRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -16,7 +17,6 @@ import java.util.UUID;
 @Component
 public class RecoveryHandler {
 
-    static final String STATUS_RESERVED = "RESERVED";
 
     private static final Logger log = LoggerFactory.getLogger(RecoveryHandler.class);
 
@@ -37,7 +37,7 @@ public class RecoveryHandler {
 
     public int recoverStale() {
         OffsetDateTime cutoff = OffsetDateTime.now().minusMinutes(thresholdMinutes);
-        List<SagaState> stale = sagaStateRepository.findByStatusAndUpdatedAtBefore(STATUS_RESERVED, cutoff);
+        List<SagaState> stale = sagaStateRepository.findByStatusAndUpdatedAtBefore(SagaStatus.RESERVED, cutoff);
         int recovered = 0;
         for (SagaState saga : stale) {
             try {

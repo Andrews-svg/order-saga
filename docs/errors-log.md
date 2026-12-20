@@ -116,3 +116,12 @@
 | 17.12.2026 | M5a-1: MDC thread-local — утечка между запросами / сообщениями Kafka | `MDC.put` + `MDC.remove` в `finally` обязателен. `@Order(HIGHEST_PRECEDENCE)` — фильтр первым в цепочке |
 
 **Факт кода (20.12.2026):** `OrderNotificationHandlerTest.java:34` — явный `new`; `BOM files: 0` по `notification-service\src`; `NotificationMetrics.java:21` `.tag("event_type", eventType)`; `ProductClient.java:25` `setReadTimeout(1000)`, `InventoryClient.java:32` `setReadTimeout(2000)`, `TimeLimiter` в коде нет; `CorrelationIdFilter.java:31,35` ×4 + `OrderNotificationHandler.java:33,51` — `MDC.put`/`MDC.remove`.
+
+## M5b-1 — уроки (20.12.2026)
+
+| Дата | Ситуация | Урок |
+|---|---|---|
+| 20.12.2026 | T10-M3: мутация «убрать `.register(registry);`» из builder-chain → `compileJava FAILED` (`';' expected`). Не RED — compile error | Мутация в builder-chain — **не удалять** последний вызов, а **заменять на `;`** (statement завершён, gauge создан, но не зарегистрирован). Правило 10 ПАМЯТКИ: мутация должна компилироваться — проверять мысленно до прогона |
+| 20.12.2026 | В одном сообщении дал две версии команды (revert T10-M1 «после Gauge.builder» и поправку «перед .register»). Туди вставил первую — функционально идентично, байт-в-байт нет | Не давать две версии команды в одном сообщении — только финальную. Если поправка — явно: «первую не выполнять» |
+| 20.12.2026 | Поиск «callers» `findByStatusAndUpdatedAtBefore` — 2 совпадения: декларация в `SagaStateRepository` + вызов в `RecoveryHandler`. STOP сработал (защита), но счёт ложный | Для поиска вызовов — regex с `\.` (`\.findByStatusAndUpdatedAtBefore\(`) — отличает вызов от декларации |
+| 20.12.2026 | `:order-service:test :inventory-service:test` одним прогоном → `Gradle build daemon disappeared unexpectedly` (память: 2 модуля + Testcontainers) | Модули с Testcontainers — прогонять раздельно (order, потом inventory) — daemon стабильнее |

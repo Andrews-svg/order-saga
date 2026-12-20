@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import com.ordersaga.orderservice.domain.SagaStatus;
 
 class InventoryReleasedHandlerIntegrationTest extends AbstractIntegrationTest {
 
@@ -47,7 +48,7 @@ class InventoryReleasedHandlerIntegrationTest extends AbstractIntegrationTest {
         SagaState saga = new SagaState();
         saga.setSagaId(UUID.randomUUID());
         saga.setOrderId(orderId);
-        saga.setStatus("COMPENSATING");
+        saga.setStatus(SagaStatus.COMPENSATING);
         saga.setCurrentStep("RESERVE");
         saga.setPayload("{\"reserveIds\":[],\"correlationId\":\"00000000-0000-0000-0000-000000000000\"}");
         sagaStateRepository.save(saga);
@@ -73,7 +74,7 @@ class InventoryReleasedHandlerIntegrationTest extends AbstractIntegrationTest {
         Order order = orderRepository.findById(orderId).orElseThrow();
         assertThat(order.getStatus()).isEqualTo("CANCELLED");
         SagaState saga = sagaStateRepository.findByOrderId(orderId).orElseThrow();
-        assertThat(saga.getStatus()).isEqualTo("COMPENSATED");
+        assertThat(saga.getStatus()).isEqualTo(SagaStatus.COMPENSATED);
         assertThat(processedMessageRepository.existsById(messageId)).isTrue();
 
         List<OutboxEvent> outbox = outboxRepository.findAll();
