@@ -351,3 +351,18 @@
 **Итог M5b-1:** GREEN 35/35 (order) + 49/49 (inventory) → 4 мутации → 4 RED → откаты → GREEN 35+49. Все KILLED.
 
 **Тестов:** order 31 → 35 (+4: SagaMetricsTest ×2, OutboxMetricsTest ×2); inventory 47 → 49 (+2: OutboxMetricsTest ×2). Всего по проекту: 102 → 108 (order 35 + inventory 49 + product 18 + notification 6).
+
+## M5b-2 — saga_compensations_total{reason} (21.12.2026)
+
+Пятый подшаг M5. ТЗ 7.5: counter `saga_compensations_total{reason}`. `SagaCompensationMetrics` (order) — `Counter` с тегом `reason`. `OrderService` инкрементит в двух `catch`: `partial_reserve` (`PartialReserveException`) и `inventory_unavailable` (`InventoryUnavailableException`) — после `markCompensating`, перед `throw`.
+
+| # | Мутация | Файл:строка | Поймали тесты | Статус |
+|---|---|---|---|---|
+| T11-M1 | `SagaCompensationMetrics`: `.tag("reason", reason)` убран | `SagaCompensationMetrics.java:21` | `SagaCompensationMetricsTest`:30 — `AssertionError` (counter без тега не найден) | **KILLED** (1/1) |
+| T11-M2 | `SagaCompensationMetrics`: `.increment();` → `;` (counter не инкрементится) | `SagaCompensationMetrics.java:23` | `SagaCompensationMetricsTest`:31 — `AssertionFailedError` (`count 0.0` вместо `2.0`) | **KILLED** (1/1) |
+| T11-M3 | `OrderService`: `recordCompensation("partial_reserve")` убран | `OrderService.java:53` | `OrderServiceTest`:69 — `WantedButNotInvoked` | **KILLED** (1/1) |
+| T11-M4 | `OrderService`: `recordCompensation("inventory_unavailable")` убран | `OrderService.java:58` | `OrderServiceTest`:90 — `WantedButNotInvoked` | **KILLED** (1/1) |
+
+**Итог M5b-2:** GREEN 39/39 (order) → 4 мутации → 4 RED → откаты → GREEN 39/39. Все KILLED.
+
+**Тестов:** order 35 → 39 (+4: `SagaCompensationMetricsTest` ×1, `OrderServiceTest` ×3). Всего по проекту: 108 → 112 (order 39 + inventory 49 + product 18 + notification 6).

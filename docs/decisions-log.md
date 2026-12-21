@@ -696,3 +696,17 @@
 **Не сделано:** `micrometer-registry-prometheus` + `management.endpoints...prometheus` (M5c-1); `saga_compensations_total{reason}` (M5b-2).
 
 **M5b-1 закрыт: 108/108 GREEN, 4 мутации KILLED.**
+
+## M5b-2 — saga_compensations_total{reason} (21.12.2026)
+
+**Контекст:** ТЗ 7.5 — counter `saga_compensations_total{reason}` (бизнес-метрика). Компенсации в `OrderService`: два `catch` — `PartialReserveException` (частичный резерв, компенсация B) и `InventoryUnavailableException` (inventory недоступен, компенсация C). В payload outbox `reason` фиксированный (`saga_compensation`) — контракт не меняли.
+
+**Решение (🟢 канон ТЗ 7.5):**
+- **Значения тега `reason`:** `partial_reserve` (B), `inventory_unavailable` (C) — по исключениям, низкая кардинальность, распределение видно на дашборде.
+- **`SagaCompensationMetrics` (order)** — `@Component`, `MeterRegistry` в конструкторе, `recordCompensation(String reason)` → `Counter.builder("saga_compensations_total").description(...).tag("reason", reason).register(registry).increment()`. Эталон — `NotificationMetrics`.
+- **Инкремент — в `OrderService`**, в двух `catch`: после `markCompensating`, перед `throw`. Если TX `markCompensating` упадёт — метрика не соврёт (компенсация не записана); если успешен — метрика честно фиксирует запуск компенсации. `OrderTxHelper.markCompensating` не трогали (payload outbox — контракт).
+- **Тесты:** `SagaCompensationMetricsTest` (SimpleMeterRegistry, 2 reason + повторный инкремент); `OrderServiceTest` (mock `OrderTxHelper`/`ProductClient`/`InventoryClient`/`SagaCompensationMetrics`, 3 сценария: partial_reserve, inventory_unavailable, happy path — `never()`).
+
+**Мутации:** T11-M1 (`.tag("reason")` убран) — KILLED (1/1); T11-M2 (`.increment()` → `;`) — KILLED (1/1); T11-M3 (`partial_reserve` вызов убран) — KILLED (1/1); T11-M4 (`inventory_unavailable` вызов убран) — KILLED (1/1). Детали — mutation-report.
+
+**M5b-2 закрыт: 112/112 GREEN, 4 мутации KILLED.**

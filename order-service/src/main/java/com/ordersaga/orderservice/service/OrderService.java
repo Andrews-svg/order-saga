@@ -2,6 +2,7 @@ package com.ordersaga.orderservice.service;
 
 import com.ordersaga.orderservice.client.InventoryClient;
 import com.ordersaga.orderservice.client.ProductClient;
+import com.ordersaga.orderservice.metrics.SagaCompensationMetrics;
 import com.ordersaga.orderservice.dto.OrderRequest;
 import com.ordersaga.orderservice.dto.OrderResponse;
 import org.springframework.stereotype.Service;
@@ -15,13 +16,16 @@ public class OrderService {
     private final OrderTxHelper txHelper;
     private final ProductClient productClient;
     private final InventoryClient inventoryClient;
+    private final SagaCompensationMetrics compensationMetrics;
 
     public OrderService(OrderTxHelper txHelper,
                         ProductClient productClient,
-                        InventoryClient inventoryClient) {
+                        InventoryClient inventoryClient,
+                        SagaCompensationMetrics compensationMetrics) {
         this.txHelper = txHelper;
         this.productClient = productClient;
         this.inventoryClient = inventoryClient;
+        this.compensationMetrics = compensationMetrics;
     }
 
     public OrderResponse createOrder(OrderRequest request, UUID correlationId) {
@@ -46,10 +50,12 @@ public class OrderService {
             return new OrderResponse(created.orderId(), OrderTxHelper.ORDER_CONFIRMED);
         } catch (InventoryClient.PartialReserveException ex) {
             txHelper.markCompensating(created.sagaId(), ex.getReserveIds(), correlationId);
+            compensationMetrics.recordCompensation("partial_reserve");
             throw ex;
         }
         catch (InventoryClient.InventoryUnavailableException ex) {
             txHelper.markCompensating(created.sagaId(), List.of(), correlationId);
+            compensationMetrics.recordCompensation("inventory_unavailable");
             throw ex;
         }
     }
