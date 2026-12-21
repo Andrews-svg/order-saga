@@ -162,7 +162,20 @@ services:
       retries: 10
       start_period: 40s
 
+  prometheus:
+    image: prom/prometheus:v2.55.0
+    container_name: order-saga-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+
 volumes:
   postgres-product-data:
   postgres-order-data:
   postgres-inventory-data:
+  prometheus-data:
