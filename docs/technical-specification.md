@@ -533,7 +533,7 @@ Rate limiting, WAF.
 http_server_requests_seconds	histogram	Latency
 saga_state_count{status}	gauge	Зависшие саги
 outbox_unpublished_count	gauge	Застрявший поллер
-kafka_consumer_lag	gauge	Отставание потребителей
+kafka_consumer_fetch_manager_records_lag_max gauge	Отставание потребителей
 resilience4j_circuitbreaker_state	gauge	Деградация
 saga_compensations_total{reason}	counter	Бизнес-метрика
 notifications_sent_total{event_type}   counter Бизнес-метрика (notification-service, M4)
@@ -813,7 +813,7 @@ O1	Grafana-дашборд	Демо
 O2	Correlation ID end-to-end	Демо
 O3	saga_compensations_total	Демо
 O4	outbox_unpublished_count	Демо
-O5	kafka_consumer_lag	Демо
+O5	kafka_consumer_fetch_manager_records_lag_max	Демо
 ```
 ### 10.6. Инфраструктура
 ```text

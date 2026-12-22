@@ -1,0 +1,52 @@
+{
+  "uid": "order-saga-overview",
+  "title": "Order Saga — Overview",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "time": {"from": "now-15m", "to": "now"},
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Sagas by status",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+      "targets": [{"refId": "A", "expr": "saga_state_count", "legendFormat": "{{status}}"}]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Outbox unpublished",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+      "targets": [{"refId": "A", "expr": "outbox_unpublished_count"}]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Compensations (increase 5m, per reason)",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+      "targets": [{"refId": "A", "expr": "sum by (reason) (increase(saga_compensations_total[5m]))", "legendFormat": "{{reason}}"}]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Notifications sent (increase 5m, per event_type)",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+      "targets": [{"refId": "A", "expr": "sum by (event_type) (increase(notifications_sent_total[5m]))", "legendFormat": "{{event_type}}"}]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Kafka consumer lag (max)",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
+      "targets": [{"refId": "A", "expr": "kafka_consumer_fetch_manager_records_lag_max", "legendFormat": "{{topic}}"}]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Circuit breaker state",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16},
+      "targets": [{"refId": "A", "expr": "resilience4j_circuitbreaker_state", "legendFormat": "{{name}}"}]
+    }
+  ]
+}

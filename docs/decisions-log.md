@@ -731,3 +731,34 @@
 **Не сделано:** Grafana dashboard (M5c-2), Loki (M5c-3), E2E критерии O1–O5 (M5d).
 
 **M5c-1 закрыт: 4/4 targets UP, M5 — 6/8.**
+
+## M5c-2 — Grafana dashboard (22.12.2026)
+
+**Контекст:** ТЗ 7.5 — «Grafana: один дашборд». До M5c-2: Prometheus собирает метрики 4 сервисов (M5c-1, 4/4 targets UP), но визуализации нет. GAP ТЗ: `kafka_consumer_lag` из ТЗ 7.5 — реальное имя в Micrometer+Kafka `kafka_consumer_fetch_manager_records_lag_max` (обнаружено фактом).
+
+**Решение (🟢 канон ТЗ 7.5 + правило 12 — ТЗ до кода):**
+- **Правка ТЗ 7.5 (GAP):** строка 536 и O5 (строка 816) — `kafka_consumer_lag` → `kafka_consumer_fetch_manager_records_lag_max`. ТЗ консистентно (метрика + критерий M5d ссылаются на одно имя).
+- **Grafana 11.4.0** (фиксированная версия, не latest) в docker-compose: порт 3000, volume `grafana-data`, `depends_on: prometheus`. Аутентификация: `GF_AUTH_ANONYMOUS_ENABLED=true` + `GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer` — для демо (ТЗ P3: «auth — post-MVP, осознанно»).
+- **Provisioning as code** (в git, воспроизводимо):
+  - `grafana/provisioning/datasources/prometheus.yml` — datasource Prometheus → `http://prometheus:9090`, `isDefault: true`
+  - `grafana/provisioning/dashboards/dashboard.yml` — provider, path `/var/lib/grafana/dashboards`
+  - `grafana/dashboards/order-saga.json` — дашборд `order-saga-overview` (uid), 6 панелей
+- **Состав дашборда (6 панелей, по ТЗ 7.5):**
+  1. Sagas by status — `saga_state_count` (7 статусов через `{{status}}`)
+  2. Outbox unpublished — `outbox_unpublished_count` (stat)
+  3. Compensations — `sum by (reason) (increase(saga_compensations_total[5m]))`
+  4. Notifications sent — `sum by (event_type) (increase(notifications_sent_total[5m]))`
+  5. Kafka consumer lag (max) — `kafka_consumer_fetch_manager_records_lag_max`
+  6. Circuit breaker state — `resilience4j_circuitbreaker_state`
+- **Панели 3 и 4 — «No data» до демо-сценария** (counter появляется при первом инкременте) — это норма, по O3/O1 демо заполнится.
+
+**Runtime verify (факт 22.12.2026):**
+- `docker compose up -d grafana` → container Started (image 647MB pulled)
+- `curl localhost:3000/api/health` → **200 OK** (`{"database":"ok","version":"11.4.0"}`)
+- `curl localhost:3000/api/datasources` → **Prometheus, type=prometheus, url=http://prometheus:9090, isDefault=true**
+- `curl localhost:3000/api/dashboards/uid/order-saga-overview` → **title=Order Saga — Overview, panels=6** (все 6 с корректными expr)
+- Визуальный UI — `http://localhost:3000/d/order-saga-overview` (демо O1)
+
+**Не сделано:** Loki (M5c-3), E2E критерии O1–O5 (M5d).
+
+**M5c-2 закрыт: Grafana + dashboard provisioned, 6 панелей, M5 — 7/8.**
