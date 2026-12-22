@@ -710,3 +710,24 @@
 **Мутации:** T11-M1 (`.tag("reason")` убран) — KILLED (1/1); T11-M2 (`.increment()` → `;`) — KILLED (1/1); T11-M3 (`partial_reserve` вызов убран) — KILLED (1/1); T11-M4 (`inventory_unavailable` вызов убран) — KILLED (1/1). Детали — mutation-report.
 
 **M5b-2 закрыт: 112/112 GREEN, 4 мутации KILLED.**
+
+## M5c-1 — Prometheus scrape + /actuator/prometheus (22.12.2026)
+
+**Контекст:** ТЗ 7.5 — Micrometer + Prometheus + Grafana. До M5c-1: метрики в сервисах есть (`saga_state_count`, `outbox_unpublished_count`, `saga_compensations_total`, `notifications_sent_total`), но **никто их не собирает** — ни `micrometer-registry-prometheus` в зависимостях, ни Prometheus в docker-compose, ни `/actuator/prometheus` в exposure.
+
+**Решение (🟢 канон ТЗ 7.5):**
+- **`micrometer-registry-prometheus`** — root `build.gradle.kts`, `subprojects` (рядом с web + actuator) — всем 4 сервисам сразу, единообразие.
+- **`management.endpoints.web.exposure.include=health,info,prometheus`** ×4 — endpoint `/actuator/prometheus` экспонирован.
+- **`prometheus.yml`** (root) — 4 job'а: `product-service:8081`, `order-service:8082`, `inventory-service:8083`, `notification-service:8084`; `metrics_path: /actuator/prometheus`; `scrape_interval: 15s`. Имена — по сервисам docker-compose (DNS внутри сети), не localhost.
+- **`docker-compose.yml`** — сервис `prometheus` (`prom/prometheus:v2.55.0`, порт 9090, volume `prometheus-data`, монтирование `./prometheus.yml:/etc/prometheus/prometheus.yml:ro`, command `--config.file` + `--storage.tsdb.path`). Без healthcheck (не зависит от других сервисов; targets UP по мере старта). Фиксированная версия образа — не `latest` (воспроизводимость).
+
+**Runtime verify (факт 22.12.2026):**
+- `docker compose build order-service` (391s — первый, всё с нуля; multi-stage: `./gradlew :order-service:bootJar` внутри образа с новой зависимостью) → `build product-service inventory-service notification-service` (230s, кэш слоёв + параллельный bake)
+- `docker compose up -d order-service prometheus` → `up -d product inventory notification`
+- `curl localhost:8082/actuator/prometheus` → **200 OK**, 68933 bytes: `saga_state_count{status="..."}` ×7 (все `SagaStatus.values()`), `outbox_unpublished_count 0.0`; `saga_compensations_total` отсутствует — норма (counter появляется при первом инкременте)
+- `curl localhost:9090/api/v1/targets` → **4/4 UP**: product, order, inventory, notification
+- `docker compose ps` → 4 сервиса `Up (healthy)` + prometheus `Up` (порт 9090)
+
+**Не сделано:** Grafana dashboard (M5c-2), Loki (M5c-3), E2E критерии O1–O5 (M5d).
+
+**M5c-1 закрыт: 4/4 targets UP, M5 — 6/8.**
