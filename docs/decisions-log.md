@@ -783,3 +783,26 @@
 **Не сделано:** Loki + Alloy + Grafana datasource (M5c-3b).
 
 **M5c-3a закрыт: 115/115 GREEN, 4 мутации KILLED.**
+
+## M5c-3b — Loki + Alloy + Grafana datasource (23.12.2026)
+
+**Контекст:** ТЗ 7.5 — «логи JSON в stdout → Loki → Grafana; единый поиск по correlationId, service, level»; критерий O2 (M5d) — «поиск по correlationId в Loki возвращает все логи саги end-to-end». До M5c-3b: ECS JSON-логи есть (M5a-1), correlationId в MDC всех 4 сервисов (M5a-1/2/3 + M5c-3a) — но Loki не было, визуального поиска логов нет.
+
+**Решение (🟢 канон ТЗ 7.5):**
+- **Loki `grafana/loki:3.7.11`** (фикс. версия, 2026-11-27) в docker-compose: порт 3100, `./loki/loki-config.yml:ro`, volume `loki-data:/loki`, `command: -config.file`. Config — single-node, filesystem storage, `schema v13` (tsdb), `allow_structured_metadata: true` (Loki 3.x — для structured metadata correlationId), `replication_factor: 1`, `inmemory` ring.
+- **Alloy `grafana/alloy:v1.23.0`** (официальная замена Promtail — Promtail EOL 02.03.2026, факт): `discovery.docker` (через `/var/run/docker.sock:ro`) → `discovery.relabel` (regex `/(order-saga-.*)` → метка `container`) → `loki.source.docker` → `loki.process` (`stage.json` → `stage.labels` service+level, `stage.structured_metadata` correlationId) → `loki.write` (`http://loki:3100/loki/api/v1/push`). Volume `alloy-data:/var/lib/alloy/data` — позиции чтения (не перечитывать логи при рестарте).
+- **Grafana datasource Loki** (provisioning `grafana/provisioning/datasources/loki.yml`): `type: loki`, `url: http://loki:3100`, `isDefault: false` (Prometheus остаётся default — дашборд метрик не сломан), `maxLines: 1000`.
+- **Стратегия меток** (низкая кардинальность — канон): `service` (4 значения) + `level` (5 значений) — labels; `correlationId` (UUID, миллионы) — **structured metadata** (Loki 3.x). `container` — от relabel (`order-saga-*`). `service_name` — авто-фича Loki 3.x (бонус, не мешает).
+- **O2** — поиск по correlationId через Grafana **Explore** (Loki datasource) — отдельный шаг M5d (полный сценарий POST /orders → saga → логи всех 4 сервисов).
+
+**Runtime verify (факт 23.12.2026):**
+- `docker ps` — 12 контейнеров Up (loki, alloy, grafana + 4 сервиса + 3 Postgres + Kafka + Prometheus)
+- `curl localhost:3100/ready` → **HTTP 200 `ready`** (после ~15s grace — норма старта Loki)
+- `curl localhost:3100/loki/api/v1/labels` → `["container","level","service","service_name"]` — `service` + `level` от Alloy
+- `curl localhost:3100/loki/api/v1/query_range?query={service="order-service"}` → **STREAMS=1**, 50 строк (startup logs), labels `{container, level=INFO, service=order-service, service_name, detected_level}`
+- `curl localhost:3000/api/datasources` → `Loki : loki : http://loki:3100 : default=False`, `Prometheus : prometheus : http://prometheus:9090 : default=True`
+- **Structured metadata correlationId** — не проверена в startup-логах (в них нет correlationId — HTTP-фильтр не срабатывал); будет проверена в M5d (реальный POST /orders → notification logs → correlationId в structured metadata)
+
+**Не сделано:** O2 (полный сценарий), O1–O5 (M5d), E2E + нагрузка (M6).
+
+**M5c-3b закрыт: Loki + Alloy + Grafana datasource работают, 12 контейнеров, M5 — 8/8.**

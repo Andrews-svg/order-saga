@@ -1,0 +1,50 @@
+discovery.docker "containers" {
+  host = "unix:///var/run/docker.sock"
+}
+
+discovery.relabel "order_saga" {
+  targets = discovery.docker.containers.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(order-saga-.*)"
+    target_label  = "container"
+  }
+}
+
+loki.source.docker "containers" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.order_saga.output
+  forward_to = [loki.process.order_saga.receiver]
+}
+
+loki.process "order_saga" {
+  forward_to = [loki.write.local.receiver]
+
+  stage.json {
+    expressions = {
+      level         = "log.level",
+      service       = "service.name",
+      correlationId = "correlationId",
+    }
+  }
+
+  stage.labels {
+    values = {
+      level   = "",
+      service = "",
+    }
+  }
+
+  stage.structured_metadata {
+    values = {
+      correlationId = "",
+    }
+  }
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

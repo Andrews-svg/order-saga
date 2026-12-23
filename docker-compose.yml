@@ -174,6 +174,30 @@ services:
       - '--config.file=/etc/prometheus/prometheus.yml'
       - '--storage.tsdb.path=/prometheus'
 
+  loki:
+    image: grafana/loki:3.7.11
+    container_name: order-saga-loki
+    ports:
+      - "3100:3100"
+    volumes:
+      - ./loki/loki-config.yml:/etc/loki/loki-config.yml:ro
+      - loki-data:/loki
+    command: -config.file=/etc/loki/loki-config.yml
+
+  alloy:
+    image: grafana/alloy:v1.23.0
+    container_name: order-saga-alloy
+    volumes:
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy-data:/var/lib/alloy/data
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - /etc/alloy/config.alloy
+    depends_on:
+      - loki
+
   grafana:
     image: grafana/grafana:11.4.0
     container_name: order-saga-grafana
@@ -195,3 +219,5 @@ volumes:
   postgres-inventory-data:
   prometheus-data:
   grafana-data:
+  loki-data:
+  alloy-data:
