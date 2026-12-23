@@ -762,3 +762,24 @@
 **Не сделано:** Loki (M5c-3), E2E критерии O1–O5 (M5d).
 
 **M5c-2 закрыт: Grafana + dashboard provisioned, 6 панелей, M5 — 7/8.**
+
+## M5c-3a — MDC в Kafka-хендлерах order + inventory (23.12.2026)
+
+**Контекст:** подшаг M5c-3 (Loki), GAP O2. ТЗ 7.5 / O2: «поиск по correlationId в Loki возвращает все логи саги end-to-end». Факт разведки (23.12): в логах Kafka-ветки order и inventory `correlationId` отсутствовал — `CorrelationIdFilter` HTTP-only, Kafka-консьюмеры не ставили MDC. Уведомления (notification) уже были покрыты M5a-3 (`OrderNotificationHandler`), order и inventory — нет.
+
+**Решение (🟢 канон M5a-3, ТЗ 7.5):**
+- **`InventoryReleasedHandler.handle()`** (order) — `MDC.put("correlationId", correlationId.toString())` сразу после `UUID.fromString(envelope.get("correlationId").asText())`, `MDC.remove("correlationId")` в новом `finally`. UUID → `.toString()` (ключ MDC — String).
+- **`ReleaseCommandHandler.handle()`** (inventory) — то же; `@Transactional` на методе, `finally` срабатывает после коммита, MDC очищается.
+- **Handler, не consumer** — конверт парсится один раз (SRP), как в M5a-3.
+- **Ключ MDC `"correlationId"`** — консистентно с фильтром и notification.
+
+**Тесты (по образцу `OrderNotificationHandlerTest.handle_setsMdcDuringSend_andClearsAfter`):**
+- `InventoryReleasedHandlerTest` (order, 2): `doAnswer` на `txHelper.markCompensated(...)` — MDC в момент вызова + `MDC.get(...) == null` после handle; early-return (already processed) — MDC очищается в finally.
+- `ReleaseCommandHandlerTest` (inventory, 1): `doAnswer` на `outbox.record(...)` — MDC в момент + cleanup.
+- Mockito strict stubs: стабим только необходимое, без `lenient()`.
+
+**Мутации:** T12-M1 (order `MDC.put` убран) — KILLED (1/1); T12-M2 (order `MDC.remove` убран) — KILLED (2/2); T12-M3 (inventory `MDC.put` убран) — KILLED (1/1); T12-M4 (inventory `MDC.remove` убран) — KILLED (1/1). Детали — mutation-report.
+
+**Не сделано:** Loki + Alloy + Grafana datasource (M5c-3b).
+
+**M5c-3a закрыт: 115/115 GREEN, 4 мутации KILLED.**

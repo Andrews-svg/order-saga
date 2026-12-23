@@ -9,6 +9,7 @@ import com.ordersaga.inventoryservice.repository.ProcessedMessageRepository;
 import com.ordersaga.inventoryservice.repository.ReserveRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -51,6 +52,7 @@ public class ReleaseCommandHandler {
             JsonNode envelope = objectMapper.readTree(message);
             UUID messageId = UUID.fromString(envelope.get("messageId").asText());
             UUID correlationId = UUID.fromString(envelope.get("correlationId").asText());
+            MDC.put("correlationId", correlationId.toString());
             UUID orderId = UUID.fromString(envelope.get("orderId").asText());
 
             if (processedMessageRepository.existsById(messageId)) {
@@ -83,6 +85,8 @@ public class ReleaseCommandHandler {
             log.info("ReleaseCommand processed: messageId={}, orderId={}, released={}", messageId, orderId, released.size());
         } catch (Exception ex) {
             throw new IllegalStateException("Failed to handle inventory.release.command: " + message, ex);
+        } finally {
+            MDC.remove("correlationId");
         }
     }
 }

@@ -366,3 +366,18 @@
 **Итог M5b-2:** GREEN 39/39 (order) → 4 мутации → 4 RED → откаты → GREEN 39/39. Все KILLED.
 
 **Тестов:** order 35 → 39 (+4: `SagaCompensationMetricsTest` ×1, `OrderServiceTest` ×3). Всего по проекту: 108 → 112 (order 39 + inventory 49 + product 18 + notification 6).
+
+## M5c-3a — MDC в Kafka-хендлерах order + inventory (23.12.2026)
+
+Подшаг M5c-3 (перед Loki). GAP O2: в логах Kafka-ветки `correlationId` отсутствовал — `InventoryReleasedHandler` (order) и `ReleaseCommandHandler` (inventory) не ставили MDC (фильтр — HTTP-only). По образцу M5a-3 (notification): `MDC.put("correlationId", correlationId.toString())` из конверта, cleanup `MDC.remove` в `finally`.
+
+| # | Мутация | Файл:строка | Поймали тесты | Статус |
+|---|---|---|---|---|
+| T12-M1 | `InventoryReleasedHandler` (order): `MDC.put` убран | `InventoryReleasedHandler.java:41` | `InventoryReleasedHandlerTest`:66 — `AssertionFailedError` (`mdcDuring = null`) | **KILLED** (1/1) |
+| T12-M2 | `InventoryReleasedHandler` (order): `MDC.remove` убран | `InventoryReleasedHandler.java:60` | `InventoryReleasedHandlerTest`:67, :83 — `AssertionFailedError` (MDC не null после handle) | **KILLED** (2/2) |
+| T12-M3 | `ReleaseCommandHandler` (inventory): `MDC.put` убран | `ReleaseCommandHandler.java:55` | `ReleaseCommandHandlerTest`:61 — `AssertionFailedError` (`mdcDuring = null`) | **KILLED** (1/1) |
+| T12-M4 | `ReleaseCommandHandler` (inventory): `MDC.remove` убран | `ReleaseCommandHandler.java:89` | `ReleaseCommandHandlerTest`:62 — `AssertionFailedError` (MDC не null) | **KILLED** (1/1) |
+
+**Итог M5c-3a:** GREEN order 41/41 + inventory 50/50 → 4 мутации → 4 RED → откаты → GREEN. Все KILLED.
+
+**Тестов:** order 39 → 41 (+2: `InventoryReleasedHandlerTest`), inventory 49 → 50 (+1: `ReleaseCommandHandlerTest`). Всего: 112 → 115 (order 41 + inventory 50 + product 18 + notification 6).
