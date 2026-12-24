@@ -7,6 +7,8 @@ import com.ordersaga.inventoryservice.dto.ReserveBatchResponse;
 import com.ordersaga.inventoryservice.exception.InsufficientStockException;
 import com.ordersaga.inventoryservice.exception.PartialReserveException;
 import org.springframework.stereotype.Service;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -14,6 +16,8 @@ import java.util.UUID;
 
 @Service
 public class ReserveBatchService {
+
+    private static final Logger log = LoggerFactory.getLogger(ReserveBatchService.class);
 
     private final ReserveTxHelper txHelper;
 
@@ -23,6 +27,7 @@ public class ReserveBatchService {
 
     public ReserveBatchResponse reserveBatch(ReserveBatchRequest request, UUID correlationId) {
         UUID orderId = request.orderId();
+        log.info("ReserveBatch requested: orderId={}, items={}", orderId, request.items().size());
         List<UUID> reserveIds = new ArrayList<>();
         List<ReserveBatchConflictResponse.ReservedItem> reservedItems = new ArrayList<>();
 
@@ -44,6 +49,7 @@ public class ReserveBatchService {
             throw ex;
         }
 
+        log.info("ReserveBatch reserved: orderId={}, count={}", orderId, reserveIds.size());
         return new ReserveBatchResponse(orderId, reserveIds);
     }
 }

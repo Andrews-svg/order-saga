@@ -806,3 +806,30 @@
 **Не сделано:** O2 (полный сценарий), O1–O5 (M5d), E2E + нагрузка (M6).
 
 **M5c-3b закрыт: Loki + Alloy + Grafana datasource работают, 12 контейнеров, M5 — 8/8.**
+
+## M5d — E2E критерии O1–O5 + GAP-fixes (24.12.2026)
+
+**Контекст:** ТЗ 10.5 — критерии наблюдаемости O1–O5 («Демо»): O1 Grafana-дашборд, O2 Correlation ID end-to-end, O3 saga_compensations_total, O4 outbox_unpublished_count, O5 kafka_consumer_lag. До M5d: M5c закрыт (Prometheus + Grafana + Loki + Alloy, 4/4 targets), но E2E-демо не проводилось, критерии O1–O5 не подтверждены фактом.
+
+**GAP-fixes, найденные и закрытые в M5d:**
+- **GAP compose URL** (`53b1622`): `order-service` в docker-compose не имел `PRODUCT_SERVICE_URL`/`INVENTORY_SERVICE_URL` → fallback `localhost` в контейнере → 503 `product_unavailable` на первом сценарии. Fix: env добавлены (`product-service:8081`, `inventory-service:8083`). Урок: `application.properties` fallback `localhost` не работает в контейнере — compose должен задавать все URL явно.
+- **GAP ТЗ 7.5 / O5** (`records_lag_max` = NaN): rolling-window метрики Kafka client (`_lag_max`, `_lag_avg`) — NaN при idle consumer (нет non-empty fetch → нет сэмплов). Прямой gauge `kafka_consumer_fetch_manager_records_lag` работает всегда (0 при caught up). Правка ТЗ: 7.5 → `records_lag` (основная), `_max` — peak (NaN при idle — норма); O5 → `records_lag`.
+- **Grafana panel 5**: 2 target — `records_lag` (current, always) + `records_lag_max` (peak, when active). Title «Kafka consumer lag» (без «(max)»).
+- **GAP 3A (логи happy path)**: `ProductService.getById` (Product fetched), `ReserveBatchService.reserveBatch` (ReserveBatch requested / reserved), `OrderService.createOrder` (Order created / Order confirmed). Логи — наблюдаемость, не контракт: **мутации не применимы** (log.info не меняет поведение; unit-тест на лог не пишем — доказательство = E2E Loki verify 4/4). Осознанное отступление от «мутация — доказательство» для не-контрактного кода.
+- **Rebuild образов**: после code-изменений (M5c-3a, 3A) docker-образы order/inventory/product не пересобирались → в логах не было correlationId / новых логов. Fix: `docker compose build <svc>` + `up -d`. Урок: `up -d` без `--build` не пересобирает — берёт старый образ.
+
+**Runtime verify — O1–O5 факт (24.12.2026):**
+- **O1**: Grafana dashboard `order-saga-overview` — 6 панелей с данными: saga_state_count (7 статусов), outbox_unpublished_count (2), saga_compensations_total (1), notifications_sent_total (1), kafka_consumer lag (4), resilience4j_circuitbreaker_state (12)
+- **O2 (компенсация B)**: corr `158eeb8a-38e4-4dd4-a7ff-a95dd1958c27` — **4/4 сервиса** в Loki: order, inventory, notification, product (structured metadata `correlationId`)
+- **O2 (happy path)**: corr `724a0e05-4d20-43a6-936e-403fe0356baa` — **4/4 сервиса**, с правильными counts: order 2 (created+confirmed), inventory 2 (requested+reserved), product 1 (fetched), notification 1 (order.created) — GAP 3A закрыт полностью
+- **O3**: `saga_compensations_total{reason="partial_reserve"} = 1` (компенсация B — partial_reserve, 409 → COMPENSATED)
+- **O4**: `outbox_unpublished_count = 0` (order + inventory) — gauge работает, 0 в покое
+- **O5**: `kafka_consumer_fetch_manager_records_lag = 0` (4 топика: order_created, order_cancelled, inventory_release_command, inventory_released); `_max` = NaN (норма для idle)
+- Компенсация B: POST /orders qty 10 (> stock 5) → 409 → saga → COMPENSATING → release.command → inventory released → COMPENSATED; `saga_state_count{COMPENSATED} = 2` (два сценария)
+- Happy path: POST /orders qty 5 (< stock 10) → 201 CONFIRMED; `saga_state_count{COMPLETED}` растёт
+
+**M5 — 8/8 закрыт полностью** (M5a-1, M5a-2, M5a-3, M5b-1, M5b-2, M5c-1, M5c-2, M5c-3a/b + M5d = критерий вехи M5).
+
+**Не сделано:** M6 (E2E + нагрузка), M7 (MVP closed, тег `v0.1.0-mvp`).
+
+**M5d закрыт: O1–O5 подтверждены фактом, M5 — 8/8.**

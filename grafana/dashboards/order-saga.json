@@ -37,9 +37,9 @@
     {
       "id": 5,
       "type": "timeseries",
-      "title": "Kafka consumer lag (max)",
+      "title": "Kafka consumer lag",
       "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
-      "targets": [{"refId": "A", "expr": "kafka_consumer_fetch_manager_records_lag_max", "legendFormat": "{{topic}}"}]
+      "targets": [{"refId": "A", "expr": "kafka_consumer_fetch_manager_records_lag", "legendFormat": "{{topic}} (current)"}, {"refId": "B", "expr": "kafka_consumer_fetch_manager_records_lag_max", "legendFormat": "{{topic}} (max)"}]
     },
     {
       "id": 6,
