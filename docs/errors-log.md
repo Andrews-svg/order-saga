@@ -134,3 +134,10 @@
 | 24.12.2026 | `kafka_consumer_fetch_manager_records_lag_max` = NaN (все 4 топика) → O5 под вопросом. При этом `records_lag` = 0 (работает), `records_consumed_total` > 0 (consumer жив) | `_lag_max`/`_lag_avg` — rolling-window (заполняется только при non-empty fetch, NaN при idle). `records_lag` — прямой gauge, работает всегда. Для O5 использовать `records_lag`; `_max` — peak, опционален |
 | 24.12.2026 | `application.properties` order: `product-service.url=${PRODUCT_SERVICE_URL:http://localhost:8081}` — fallback `localhost`. В docker-compose order-service env не задан → 503 product_unavailable в первом E2E | Fallback `localhost` в `application.properties` не работает в контейнере (localhost = сам контейнер). Compose должен задавать все URL сервисов явно (`PRODUCT_SERVICE_URL`, `INVENTORY_SERVICE_URL`). Проверка: `docker compose exec <svc> printenv | Select-String URL` |
 | 24.12.2026 | Логи — наблюдаемость, не контракт: unit-тест на `log.info` не пишем, мутация «убран log.info» не применима (поведение не меняет) | Осознанное отступление от «мутация — доказательство» (правило 4) для не-контрактного кода (логи). Доказательство = E2E Loki verify (4/4 сервиса). Фиксировать в decisions-log явно |
+
+## E2E — уроки (26.12.2026)
+
+| Дата | Ситуация | Урок |
+|---|---|---|
+| 26.12.2026 | PS 5.1: длинные многострочные here-string (40+ строк) рассыпаются при вставке — вывод разваливается по экрану. Несколько раз подряд (lib.sh, f1-happy.sh, gen_uuid) | Большие файлы создавать через VS Code (новый файл → вставить → сохранить). В PS 5.1 — только короткие команды (1-5 строк). Verify: `Get-Content -Encoding UTF8 -First/Last N` + `bytes/BOM/CR/lines` |
+| 26.12.2026 | Git Bash на Windows: нет `/proc/sys/kernel/random/uuid` и `uuidgen` → fallback `f1-$(date +%s)` → `OrderController` `UUID.fromString("f1-...")` → IllegalArgumentException → 500 | Генерировать UUID кроссплатформенно: `/proc` → `uuidgen` → `openssl rand -hex 16` → `powershell [guid]::NewGuid()`. Не хардкодить не-UUID fallback. Функция `gen_uuid()` в `e2e/lib.sh` |
